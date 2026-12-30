@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchCountryTradeData, getTopFlows, buildFlowmapData, buildCountrySummary } from '@/lib/trade/service';
+import { fetchCountryTradeDataWithMeta, getTopFlows, buildFlowmapData, buildCountrySummary } from '@/lib/trade/service';
 import { getCountry } from '@/lib/trade/countries';
-import { hasComtradeApiKey } from '@/lib/trade/sample-data';
 import type { FlowMode } from '@/lib/trade/types';
 
 export const dynamic = 'force-dynamic';
@@ -22,19 +21,22 @@ export async function GET(
   }
   
   try {
-    const exportFlows = await fetchCountryTradeData(year, code, 'export');
-    const importFlows = await fetchCountryTradeData(year, code, 'import');
+    const [exportRes, importRes] = await Promise.all([
+      fetchCountryTradeDataWithMeta(year, code, 'export'),
+      fetchCountryTradeDataWithMeta(year, code, 'import'),
+    ]);
     
-    const summary = buildCountrySummary(code, exportFlows, importFlows);
+    const summary = buildCountrySummary(code, exportRes.flows, importRes.flows);
     
-    const activeFlows = flowMode === 'export' ? exportFlows : importFlows;
+    const activeFlows = flowMode === 'export' ? exportRes.flows : importRes.flows;
     const topFlows = getTopFlows(activeFlows, flowMode, 50);
     const flowmapData = buildFlowmapData(topFlows, flowMode, code);
     
     return NextResponse.json({
       year,
       flowMode,
-      demo: !hasComtradeApiKey(),
+      demo: exportRes.demo || importRes.demo,
+      rateLimited: exportRes.rateLimited || importRes.rateLimited,
       summary,
       flowmapData,
     });

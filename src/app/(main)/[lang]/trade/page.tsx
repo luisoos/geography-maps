@@ -33,7 +33,8 @@ export default async function TradePage({ params }: PageProps<"/[lang]/trade">) 
     yearLabel: dictionary.trade.yearLabel,
     selectYear: dictionary.trade.selectYear,
     demoNotice: dictionary.trade.demoNotice,
+    backToOverview: dictionary.home.backToOverview,
   };
 
-  return <TradeMapClient strings={strings} />;
+  return <TradeMapClient lang={lang} strings={strings} />;
 }

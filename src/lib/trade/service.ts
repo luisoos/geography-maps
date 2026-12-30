@@ -1,30 +1,71 @@
-import { unstable_cache } from 'next/cache';
-import { fetchComtradeData } from './comtrade-client';
+import { fetchComtradeData, ComtradeRateLimitError } from './comtrade-client';
+import {
+  getInFlight,
+  getReporterTtlMs,
+  isComtradeRateLimited,
+  makeReporterCacheKey,
+  markComtradeRateLimited,
+  readCachedFlows,
+  setInFlight,
+  writeCachedFlows,
+} from './cache';
 import { normalizeRecords } from './transform';
-import { generateDemoFlows } from './sample-data';
+import { generateDemoFlows, hasComtradeApiKey } from './sample-data';
 import type { FlowMode, TradeFlow, AggregatedFlow, CountryTradeSummary, FlowmapLocation, FlowmapFlow } from './types';
-import { COUNTRIES, COUNTRIES_BY_CODE, getCountry } from './countries';
-import { CONTINENTS, CONTINENT_LIST } from './continents';
+import { COUNTRIES_BY_CODE, getCountry } from './countries';
+import { CONTINENTS } from './continents';
 
-// Major reporting countries (subset for performance)
-const MAJOR_REPORTERS = [
+// Major reporting countries (deduplicated subset for performance)
+const MAJOR_REPORTERS = Array.from(new Set([
   840, 156, 276, 392, 826, 250, 380, 124, 484, 724,
   528, 356, 410, 702, 360, 376, 682, 784, 76, 32,
   56, 756, 40, 616, 752, 208, 246, 578, 620, 372,
   300, 203, 642, 348, 100, 703, 191, 440, 428, 233,
   705, 442, 688, 804, 792, 398, 364, 368, 458, 764,
-  608, 32, 604, 170, 152, 858, 566, 818, 710, 404,
+  608, 604, 170, 152, 858, 566, 818, 710, 404,
   504, 12, 36, 554, 242, 344, 490, 6, 8, 196, 470,
   352, 70, 498, 807, 499, 268, 51, 31, 112, 860,
   795, 417, 762, 524, 418, 116, 104, 496, 96,
-  458, 512, 414, 48, 634, 400, 422, 887, 275,
-  231, 384, 120, 508, 180, 24, 894, 800, 288, 566,
-  818, 710, 434, 729, 480, 694, 478, 324, 466, 854,
+  512, 414, 48, 634, 400, 422, 887, 275,
+  231, 384, 120, 508, 180, 24, 894, 800, 288,
+  434, 729, 480, 694, 478, 324, 466, 854,
   148, 270, 226, 678, 174, 262,
-];
+]));
 
-const fetchReporterData = unstable_cache(
-  async (year: number, reporterCode: number, flowMode: FlowMode) => {
+async function fetchReporterData(
+  year: number,
+  reporterCode: number,
+  flowMode: FlowMode,
+): Promise<{ flows: TradeFlow[]; fromCache: boolean; rateLimited: boolean }> {
+  const cacheKey = makeReporterCacheKey(year, reporterCode, flowMode);
+  const cached = readCachedFlows(cacheKey);
+
+  // Return fresh cached entry immediately (0 API calls)
+  if (cached?.isFresh) {
+    return { flows: cached.data, fromCache: true, rateLimited: false };
+  }
+
+  // Respect missing API key or active 429 cooldown — prefer stale cache if we have it
+  if (!hasComtradeApiKey() || isComtradeRateLimited()) {
+    return {
+      flows: cached?.data ?? [],
+      fromCache: Boolean(cached),
+      rateLimited: hasComtradeApiKey() && isComtradeRateLimited(),
+    };
+  }
+
+  // Deduplicate concurrent requests for the same reporter/year/flow
+  const existing = getInFlight(cacheKey);
+  if (existing) {
+    const data = await existing;
+    return {
+      flows: data ?? cached?.data ?? [],
+      fromCache: data === null && Boolean(cached),
+      rateLimited: isComtradeRateLimited(),
+    };
+  }
+
+  const requestPromise = (async (): Promise<TradeFlow[] | null> => {
     try {
       const response = await fetchComtradeData({
         reporterCode,
@@ -32,58 +73,106 @@ const fetchReporterData = unstable_cache(
         year,
         maxRecords: 500,
       });
-      
+
       if (response.error) {
         console.error(`Comtrade error for reporter ${reporterCode}:`, response.error);
-        return [];
+        return null;
       }
-      
-      return normalizeRecords(response.data, flowMode);
-    } catch (error) {
-      console.error(`Failed to fetch data for reporter ${reporterCode}:`, error);
-      return [];
-    }
-  },
-  ['comtrade-reporter-data'],
-  {
-    revalidate: 86400 * 7,
-    tags: ['trade-data'],
-  }
-);
 
-export async function fetchAllTradeData(
+      const normalized = normalizeRecords(response.data, flowMode);
+      // Only persist successful API responses (never errors or 429s)
+      writeCachedFlows(cacheKey, normalized, getReporterTtlMs(year));
+      return normalized;
+    } catch (error) {
+      if (error instanceof ComtradeRateLimitError) {
+        markComtradeRateLimited(error.retryAfterSeconds, error.message);
+        console.warn(
+          `Comtrade rate limit hit for reporter ${reporterCode}; cooling down for ${error.retryAfterSeconds}s.`,
+        );
+        return null;
+      }
+      console.error(`Failed to fetch data for reporter ${reporterCode}:`, error);
+      return null;
+    }
+  })();
+
+  setInFlight(cacheKey, requestPromise);
+  const result = await requestPromise;
+
+  return {
+    flows: result ?? cached?.data ?? [],
+    fromCache: result === null && Boolean(cached),
+    rateLimited: isComtradeRateLimited(),
+  };
+}
+
+export async function fetchAllTradeDataWithMeta(
   year: number,
-  flowMode: FlowMode
-): Promise<TradeFlow[]> {
-  const CONCURRENCY = 5;
+  flowMode: FlowMode,
+): Promise<{ flows: TradeFlow[]; demo: boolean; rateLimited: boolean }> {
+  const CONCURRENCY = 2;
   const allFlows: TradeFlow[] = [];
-  
+  let rateLimited = false;
+
   for (let i = 0; i < MAJOR_REPORTERS.length; i += CONCURRENCY) {
     const batch = MAJOR_REPORTERS.slice(i, i + CONCURRENCY);
     const results = await Promise.all(
-      batch.map((code) => fetchReporterData(year, code, flowMode))
+      batch.map((code) => fetchReporterData(year, code, flowMode)),
     );
-    for (const records of results) {
-      allFlows.push(...records);
+    let hitLiveNetwork = false;
+    for (const result of results) {
+      allFlows.push(...result.flows);
+      if (result.rateLimited) rateLimited = true;
+      if (!result.fromCache && !result.rateLimited) hitLiveNetwork = true;
+    }
+
+    // Stop hitting the API as soon as a 429 occurs, but still gather any cached reporters
+    if (hitLiveNetwork && !rateLimited && i + CONCURRENCY < MAJOR_REPORTERS.length) {
+      await new Promise((resolve) => setTimeout(resolve, 120));
     }
   }
 
   if (allFlows.length === 0) {
-    return generateDemoFlows(MAJOR_REPORTERS, year, flowMode);
+    return {
+      flows: generateDemoFlows(MAJOR_REPORTERS, year, flowMode),
+      demo: true,
+      rateLimited,
+    };
   }
 
-  return allFlows;
+  return { flows: allFlows, demo: false, rateLimited };
+}
+
+export async function fetchAllTradeData(
+  year: number,
+  flowMode: FlowMode,
+): Promise<TradeFlow[]> {
+  const { flows } = await fetchAllTradeDataWithMeta(year, flowMode);
+  return flows;
+}
+
+export async function fetchCountryTradeDataWithMeta(
+  year: number,
+  countryCode: number,
+  flowMode: FlowMode,
+): Promise<{ flows: TradeFlow[]; demo: boolean; rateLimited: boolean }> {
+  const result = await fetchReporterData(year, countryCode, flowMode);
+  if (result.flows.length === 0) {
+    return {
+      flows: generateDemoFlows([countryCode], year, flowMode),
+      demo: true,
+      rateLimited: result.rateLimited,
+    };
+  }
+  return { flows: result.flows, demo: false, rateLimited: result.rateLimited };
 }
 
 export async function fetchCountryTradeData(
   year: number,
   countryCode: number,
-  flowMode: FlowMode
+  flowMode: FlowMode,
 ): Promise<TradeFlow[]> {
-  const flows = await fetchReporterData(year, countryCode, flowMode);
-  if (flows.length === 0) {
-    return generateDemoFlows([countryCode], year, flowMode);
-  }
+  const { flows } = await fetchCountryTradeDataWithMeta(year, countryCode, flowMode);
   return flows;
 }
 

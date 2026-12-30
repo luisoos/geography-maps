@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchAllTradeData, aggregateToContinents, buildFlowmapData } from '@/lib/trade/service';
-import { hasComtradeApiKey } from '@/lib/trade/sample-data';
+import { fetchAllTradeDataWithMeta, aggregateToContinents, buildFlowmapData } from '@/lib/trade/service';
 import type { FlowMode } from '@/lib/trade/types';
 
 export const dynamic = 'force-dynamic';
@@ -11,14 +10,15 @@ export async function GET(request: NextRequest) {
   const flowMode = (searchParams.get('flow') ?? 'export') as FlowMode;
   
   try {
-    const allFlows = await fetchAllTradeData(year, flowMode);
+    const { flows: allFlows, demo, rateLimited } = await fetchAllTradeDataWithMeta(year, flowMode);
     const aggregated = aggregateToContinents(allFlows, flowMode);
     const flowmapData = buildFlowmapData(aggregated, flowMode);
     
     return NextResponse.json({
       year,
       flowMode,
-      demo: !hasComtradeApiKey(),
+      demo,
+      rateLimited,
       aggregated,
       flowmapData,
     });

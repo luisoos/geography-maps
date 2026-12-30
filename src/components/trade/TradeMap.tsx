@@ -5,7 +5,15 @@ import DeckGL from '@deck.gl/react';
 import { ScatterplotLayer, ArcLayer } from '@deck.gl/layers';
 import type { PickingInfo } from '@deck.gl/core';
 import { Map as BaseMap } from 'react-map-gl/maplibre';
+import { setWorkerUrl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import {
+  BASEMAPS_BY_ID,
+  DEFAULT_BASEMAP_ID,
+  buildRasterMapStyle,
+  setMapLibreWorkerSync,
+  type BasemapId,
+} from '@/lib/maps/basemaps';
 import type {
   FlowMode,
   FlowmapLocation,
@@ -20,7 +28,7 @@ import { InfoPanel } from './InfoPanel';
 import { Controls } from './Controls';
 import { LoadingOverlay } from './LoadingOverlay';
 
-const MAP_STYLE = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json';
+setMapLibreWorkerSync(setWorkerUrl);
 
 const INITIAL_VIEW_STATE = {
   longitude: 12,
@@ -31,12 +39,14 @@ const INITIAL_VIEW_STATE = {
 };
 
 const COUNTRY_ZOOM_THRESHOLD = 3.2;
-const FLOW_BLUE: [number, number, number] = [10, 132, 255];
+const FLOW_BLUE_LIGHT: [number, number, number] = [10, 132, 255];
+const FLOW_BLUE_DARK: [number, number, number] = [74, 175, 255];
 
 type WorldResponse = {
   year: number;
   flowMode: FlowMode;
   demo: boolean;
+  rateLimited?: boolean;
   aggregated: AggregatedFlow[];
   flowmapData: { locations: FlowmapLocation[]; flows: FlowmapFlow[] };
 };
@@ -45,6 +55,7 @@ type TopResponse = {
   year: number;
   flowMode: FlowMode;
   demo: boolean;
+  rateLimited?: boolean;
   topFlows: AggregatedFlow[];
   flowmapData: { locations: FlowmapLocation[]; flows: FlowmapFlow[] };
 };
@@ -53,6 +64,7 @@ type CountryResponse = {
   year: number;
   flowMode: FlowMode;
   demo: boolean;
+  rateLimited?: boolean;
   summary: CountryTradeSummary | null;
   flowmapData: { locations: FlowmapLocation[]; flows: FlowmapFlow[] };
 };
@@ -108,11 +120,14 @@ function useTradeData(
       setCountryData(null);
 
       fetch(`/api/trade/country/${selectedCountry}?year=${year}&flow=${flowMode}`)
-        .then((r) => r.json())
+        .then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        })
         .then((data: CountryResponse) => {
           if (!cancelled) {
             setCountryData(data);
-            setDemo(data.demo);
+            setDemo(Boolean(data.demo));
             setLoading(false);
           }
         })
@@ -125,14 +140,20 @@ function useTradeData(
     } else {
       setCountryData(null);
       Promise.all([
-        fetch(`/api/trade/world?year=${year}&flow=${flowMode}`).then((r) => r.json()),
-        fetch(`/api/trade/top?year=${year}&flow=${flowMode}&limit=400`).then((r) => r.json()),
+        fetch(`/api/trade/world?year=${year}&flow=${flowMode}`).then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        }),
+        fetch(`/api/trade/top?year=${year}&flow=${flowMode}&limit=400`).then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        }),
       ])
         .then(([world, top]: [WorldResponse, TopResponse]) => {
           if (!cancelled) {
             setWorldData(world);
             setTopData(top);
-            setDemo(world.demo || top.demo);
+            setDemo(Boolean(world.demo || top.demo));
             setLoading(false);
           }
         })
@@ -153,13 +174,15 @@ function useTradeData(
 }
 
 type TradeMapProps = {
+  lang: 'de' | 'en';
   strings: TradeStrings;
 };
 
-export default function TradeMap({ strings }: TradeMapProps) {
+export default function TradeMap({ lang, strings }: TradeMapProps) {
   const [viewState, setViewState] = useState(INITIAL_VIEW_STATE);
   const [year, setYear] = useState(2024);
   const [flowMode, setFlowMode] = useState<FlowMode>('export');
+  const [basemap, setBasemap] = useState<BasemapId>(DEFAULT_BASEMAP_ID);
   const [selectedCountry, setSelectedCountry] = useState<number | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const deckRef = useRef<any>(null);
@@ -167,6 +190,13 @@ export default function TradeMap({ strings }: TradeMapProps) {
     | { flyTo: (opts: Record<string, unknown>) => void; getZoom: () => number }
     | undefined
   >(undefined);
+
+  const activeBasemap = BASEMAPS_BY_ID[basemap];
+  const mapStyle = useMemo(() => buildRasterMapStyle(basemap), [basemap]);
+  const flowColor = activeBasemap.isDark ? FLOW_BLUE_DARK : FLOW_BLUE_LIGHT;
+  const dotFill: [number, number, number] = activeBasemap.isDark
+    ? [18, 30, 46]
+    : [237, 247, 255];
 
   const { worldData, topData, countryData, loading, demo, error } = useTradeData(
     year,
@@ -337,36 +367,59 @@ export default function TradeMap({ strings }: TradeMapProps) {
         radiusMinPixels: 0.5,
         getPosition: (d) => [d.lon, d.lat],
         getRadius: (d) => 3 + 16 * Math.sqrt(d.total / locationDots.maxTotal),
-        getFillColor: [237, 247, 255],
-        getLineColor: FLOW_BLUE,
+        getFillColor: dotFill,
+        getLineColor: flowColor,
         getLineWidth: 1.5,
         lineWidthUnits: 'pixels',
         onHover: handleLocationHover,
         onClick: handleLocationClick,
+        updateTriggers: {
+          getFillColor: [basemap],
+          getLineColor: [basemap],
+        },
       }),
       new ArcLayer<FlowLine>({
         id: 'trade-flows',
         data: flowLines.lines,
         pickable: true,
-        opacity: 0.85,
+        opacity: activeBasemap.isDark ? 0.92 : 0.85,
         widthUnits: 'pixels',
         widthMinPixels: 0.4,
         widthMaxPixels: 24,
         getSourcePosition: (d) => d.sourcePosition,
         getTargetPosition: (d) => d.targetPosition,
-        getSourceColor: FLOW_BLUE,
-        getTargetColor: FLOW_BLUE,
+        getSourceColor: flowColor,
+        getTargetColor: flowColor,
         getWidth: (d) => 1 + 7 * Math.sqrt(d.count / flowLines.maxCount),
         onHover: handleFlowHover,
+        updateTriggers: {
+          getSourceColor: [basemap],
+          getTargetColor: [basemap],
+        },
       }),
     ],
-    [locationDots, flowLines, handleLocationHover, handleLocationClick, handleFlowHover],
+    [
+      locationDots,
+      flowLines,
+      dotFill,
+      flowColor,
+      activeBasemap.isDark,
+      basemap,
+      handleLocationHover,
+      handleLocationClick,
+      handleFlowHover,
+    ],
   );
 
   return (
     <div
       className="trade-root"
-      style={{ position: 'fixed', inset: 0, overflow: 'hidden', background: '#e8eef2' }}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        overflow: 'hidden',
+        background: activeBasemap.backgroundColor,
+      }}
     >
       <DeckGL
         ref={deckRef}
@@ -389,20 +442,29 @@ export default function TradeMap({ strings }: TradeMapProps) {
           ref={(m) => {
             maps.current = m?.getMap?.() as typeof maps.current;
           }}
-          mapStyle={MAP_STYLE}
+          mapStyle={mapStyle}
           attributionControl={false}
           style={{ position: 'absolute', width: '100%', height: '100%' }}
         />
       </DeckGL>
 
-      <LoadingOverlay loading={loading} error={error} demo={demo} strings={strings} />
+      <LoadingOverlay
+        loading={loading}
+        error={error}
+        demo={demo}
+        strings={strings}
+        attributionHtml={activeBasemap.attributionHtml}
+      />
 
       <Controls
+        lang={lang}
         year={year}
         flowMode={flowMode}
+        basemap={basemap}
         selectedCountry={selectedCountry}
         onYearChange={setYear}
         onFlowModeChange={setFlowMode}
+        onBasemapChange={setBasemap}
         onBack={handleBack}
         strings={strings}
       />

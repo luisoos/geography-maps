@@ -128,4 +128,5 @@ export type TradeStrings = {
   yearLabel: string;
   selectYear: string;
   demoNotice: string;
+  backToOverview: string;
 };

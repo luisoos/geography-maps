@@ -12,6 +12,12 @@ const TradeMap = dynamic(() => import('@/components/trade/TradeMap'), {
   ),
 });
 
-export default function TradeMapClient({ strings }: { strings: TradeStrings }) {
-  return <TradeMap strings={strings} />;
+export default function TradeMapClient({
+  lang,
+  strings,
+}: {
+  lang: 'de' | 'en';
+  strings: TradeStrings;
+}) {
+  return <TradeMap lang={lang} strings={strings} />;
 }

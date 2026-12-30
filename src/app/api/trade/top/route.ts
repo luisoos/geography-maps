@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchAllTradeData, getTopFlows, buildFlowmapData } from '@/lib/trade/service';
-import { hasComtradeApiKey } from '@/lib/trade/sample-data';
+import { fetchAllTradeDataWithMeta, getTopFlows, buildFlowmapData } from '@/lib/trade/service';
 import type { FlowMode } from '@/lib/trade/types';
 
 export const dynamic = 'force-dynamic';
@@ -12,14 +11,15 @@ export async function GET(request: NextRequest) {
   const limit = parseInt(searchParams.get('limit') ?? '200', 10);
   
   try {
-    const allFlows = await fetchAllTradeData(year, flowMode);
+    const { flows: allFlows, demo, rateLimited } = await fetchAllTradeDataWithMeta(year, flowMode);
     const topFlows = getTopFlows(allFlows, flowMode, limit);
     const flowmapData = buildFlowmapData(topFlows, flowMode);
     
     return NextResponse.json({
       year,
       flowMode,
-      demo: !hasComtradeApiKey(),
+      demo,
+      rateLimited,
       topFlows,
       flowmapData,
     });

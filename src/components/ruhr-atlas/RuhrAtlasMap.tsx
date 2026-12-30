@@ -1,18 +1,88 @@
-"use client";
+'use client';
 
-import { useMemo, useRef, useState } from "react";
-import { geoMercator, geoPath } from "d3-geo";
-import type { Feature, FeatureCollection, Geometry } from "geojson";
-import { ArrowDownRight, ArrowUpRight, Plus, Minus, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Map as BaseMap,
+  Marker,
+  ScaleControl,
+  type MapLayerMouseEvent,
+  type MapRef,
+} from 'react-map-gl/maplibre';
+import type { FeatureCollection, Geometry } from 'geojson';
+import type { StyleSpecification } from 'maplibre-gl';
+import { setWorkerUrl } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { ArrowDownRight, ArrowUpRight, Minus, Plus, RotateCcw } from 'lucide-react';
+import {
+  BASEMAPS_BY_ID,
+  DEFAULT_BASEMAP_ID,
+  setMapLibreWorkerSync,
+  type BasemapId,
+} from '@/lib/maps/basemaps';
 import {
   STATUS_COLORS,
+  SYMBOL_LABELS,
   getEntry,
   statusDelta,
   type CityProfile,
   type Decade,
   type Status,
-} from "@/lib/ruhr-atlas/data";
-import { AtlasSymbol } from "./AtlasSymbols";
+} from '@/lib/ruhr-atlas/data';
+import { AtlasSymbol } from './AtlasSymbols';
+
+setMapLibreWorkerSync(setWorkerUrl);
+
+export const RUHR_BOUNDS: [[number, number], [number, number]] = [
+  [6.2929, 51.2132],
+  [7.9975, 51.8219],
+];
+
+// Winding-order-safe planar centroid for Polygon/MultiPolygon GeoJSON features
+function planarCentroid(geometry: Geometry): [number, number] | null {
+  const rings: number[][][] =
+    geometry.type === 'Polygon'
+      ? [geometry.coordinates[0]]
+      : geometry.type === 'MultiPolygon'
+        ? geometry.coordinates.map((p) => p[0])
+        : [];
+  if (rings.length === 0) return null;
+
+  let bestRing = rings[0];
+  let bestArea = -1;
+  for (const ring of rings) {
+    let area = 0;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      area += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
+    }
+    const absArea = Math.abs(area);
+    if (absArea > bestArea) {
+      bestArea = absArea;
+      bestRing = ring;
+    }
+  }
+
+  let areaSum = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0, j = bestRing.length - 1; i < bestRing.length; j = i++) {
+    const f = bestRing[j][0] * bestRing[i][1] - bestRing[i][0] * bestRing[j][1];
+    areaSum += f;
+    cx += (bestRing[j][0] + bestRing[i][0]) * f;
+    cy += (bestRing[j][1] + bestRing[i][1]) * f;
+  }
+  if (Math.abs(areaSum) < 1e-12) return null;
+  const scale = 3 * areaSum;
+  return [cx / scale, cy / scale];
+}
+
+type MuniProps = {
+  id: string;
+  name: string;
+  fill: string;
+  status: number;
+  delta: number;
+  hasProfile: boolean;
+};
 
 type Props = {
   municipalities: FeatureCollection<Geometry, { id: string; name: string }>;
@@ -20,9 +90,20 @@ type Props = {
   cities: CityProfile[];
   decade: Decade;
   selectedId: string | null;
-  onSelect: (id: string) => void;
-  lang: "de" | "en";
+  onSelect: (id: string, name?: string) => void;
+  lang: 'de' | 'en';
+  basemap?: BasemapId;
   compact?: boolean;
+};
+
+type HoverState = {
+  id: string;
+  name: string;
+  status: number;
+  delta: number;
+  hasProfile: boolean;
+  x: number;
+  y: number;
 };
 
 export default function RuhrAtlasMap({
@@ -32,291 +113,519 @@ export default function RuhrAtlasMap({
   decade,
   selectedId,
   onSelect,
+  lang,
+  basemap = DEFAULT_BASEMAP_ID,
   compact = false,
 }: Props) {
-  const width = 920;
-  const height = 760;
-  const padding = 24;
-  const [transform, setTransform] = useState({ x: 0, y: 0, k: 1 });
-  const drag = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null);
-  const moved = useRef(false);
+  const mapRef = useRef<MapRef | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [hover, setHover] = useState<HoverState | null>(null);
+  const [zoom, setZoom] = useState(compact ? 7.6 : 8.5);
+  const [isLoaded, setIsLoaded] = useState(false);
 
+  const activeBasemap = BASEMAPS_BY_ID[basemap] ?? BASEMAPS_BY_ID[DEFAULT_BASEMAP_ID];
   const byId = useMemo(() => new Map(cities.map((c) => [c.id, c])), [cities]);
 
-  const projection = useMemo(() => {
-    return geoMercator().fitExtent(
-      [
-        [padding, padding],
-        [width - padding, height - padding],
-      ],
-      municipalities as unknown as FeatureCollection,
-    );
-  }, [municipalities]);
+  const enrichedMunicipalities = useMemo((): FeatureCollection<Geometry, MuniProps> => {
+    return {
+      type: 'FeatureCollection',
+      features: municipalities.features.map((f) => {
+        const id = String(f.properties?.id ?? '');
+        const name = String(f.properties?.name ?? '');
+        const city = byId.get(id);
+        const entry = city ? getEntry(city, decade) : null;
+        const delta = city ? statusDelta(city, decade) : 0;
+        const fill = entry ? STATUS_COLORS[entry.status as Status].fill : '#cbd5e1';
+        return {
+          type: 'Feature',
+          id,
+          geometry: f.geometry,
+          properties: {
+            id,
+            name,
+            fill,
+            status: entry ? entry.status : 0,
+            delta,
+            hasProfile: Boolean(city),
+          },
+        };
+      }),
+    };
+  }, [municipalities, byId, decade]);
 
-  const path = useMemo(() => geoPath(projection), [projection]);
-
-  const cityPoints = useMemo(() => {
+  const centroids = useMemo(() => {
     return municipalities.features
       .map((f) => {
-        const id = String((f.properties as { id?: string })?.id ?? "");
-        const name = String((f.properties as { name?: string })?.name ?? "");
-        const centroid = path.centroid(f as Feature);
-        if (!Number.isFinite(centroid[0]) || !Number.isFinite(centroid[1])) return null;
-        return { id, name, x: centroid[0], y: centroid[1] };
+        const id = String(f.properties?.id ?? '');
+        const name = String(f.properties?.name ?? '');
+        const city = byId.get(id);
+        if (!city) return null;
+        const pt = planarCentroid(f.geometry);
+        if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) return null;
+        const entry = getEntry(city, decade);
+        const delta = statusDelta(city, decade);
+        return {
+          id,
+          name,
+          lon: pt[0],
+          lat: pt[1],
+          entry,
+          delta,
+          priority: id === selectedId ? 100 : entry.status * 2 + (delta !== 0 ? 1 : 0),
+        };
       })
-      .filter(Boolean) as Array<{ id: string; name: string; x: number; y: number }>;
-  }, [municipalities, path]);
+      .filter(Boolean) as Array<{
+        id: string;
+        name: string;
+        lon: number;
+        lat: number;
+        entry: ReturnType<typeof getEntry>;
+        delta: number;
+        priority: number;
+      }>;
+  }, [municipalities, byId, decade, selectedId]);
 
-  const labels = useMemo(() => {
-    const placed: Array<{ x: number; y: number; w: number; h: number }> = [];
-    const items = [...cityPoints].sort((a, b) => a.y - b.y || a.x - b.x);
-    const out: Array<{ id: string; name: string; x: number; y: number; anchor: "start" | "middle" }> = [];
-    for (const p of items) {
-      const short = p.name.replace(" (Niederrhein)", "").replace(" an der Ruhr", " a.d.R.").replace(" am See", "");
-      const w = Math.max(28, short.length * 4.2);
-      const h = 10;
-      let x = p.x + 4;
-      let y = p.y - 6;
-      let anchor: "start" | "middle" = "start";
-      let tries = 0;
-      const collides = (bx: number, by: number) =>
-        placed.some((r) => bx < r.x + r.w && bx + w > r.x && by - h < r.y && by > r.y - r.h);
-      while (collides(x, y) && tries < 10) {
-        y -= 9;
-        if (tries === 4) {
-          x = p.x - w / 2;
-          anchor = "middle";
-          y = p.y - 6;
-        }
-        if (tries === 7) {
-          y = p.y + 12;
-        }
-        tries++;
+  // Show non-overlapping symbol pills based on current zoom level so the map stays legible
+  const visibleMarkers = useMemo(() => {
+    if (compact) {
+      return centroids.filter((c) => c.id === selectedId);
+    }
+    const minDistDeg = zoom >= 10.6 ? 0.035 : zoom >= 9.6 ? 0.075 : 0.135;
+    const sorted = [...centroids].sort((a, b) => b.priority - a.priority);
+    const chosen: typeof centroids = [];
+    for (const c of sorted) {
+      if (
+        c.id === selectedId ||
+        chosen.every((k) => {
+          const dx = (k.lon - c.lon) * 0.62;
+          const dy = k.lat - c.lat;
+          return Math.hypot(dx, dy) >= minDistDeg;
+        })
+      ) {
+        chosen.push(c);
       }
-      placed.push({ x, y, w, h });
-      out.push({ id: p.id, name: short, x, y, anchor });
     }
-    return out;
-  }, [cityPoints]);
+    return chosen;
+  }, [centroids, compact, selectedId, zoom]);
 
-  function clampTransform(t: { x: number; y: number; k: number }) {
-    const k = t.k;
-    const minX = width - width * k;
-    const minY = height - height * k;
-    return { k, x: Math.min(0, Math.max(minX, t.x)), y: Math.min(0, Math.max(minY, t.y)) };
-  }
+  const latestDataRef = useRef({ enrichedMunicipalities, selectedId, hoverId: hover?.id ?? '' });
+  latestDataRef.current = { enrichedMunicipalities, selectedId, hoverId: hover?.id ?? '' };
 
-  function zoom(factor: number) {
-    setTransform((t) => {
-      const k = Math.min(6, Math.max(1, t.k * factor));
-      const cx = width / 2;
-      const cy = height / 2;
-      const x = cx - ((cx - t.x) * k) / t.k;
-      const y = cy - ((cy - t.y) * k) / t.k;
-      return clampTransform({ x, y, k });
+  const syncDynamicLayers = useCallback(() => {
+    const map = mapRef.current?.getMap?.();
+    if (!map) return;
+    const { enrichedMunicipalities: data, selectedId: sel, hoverId } = latestDataRef.current;
+    try {
+      const src = map.getSource('ruhr-municipalities') as
+        | { setData?: (fc: FeatureCollection) => void }
+        | undefined;
+      if (src?.setData) {
+        src.setData(data);
+      }
+      if (map.getLayer('ruhr-muni-selected')) {
+        map.setFilter('ruhr-muni-selected', ['==', ['get', 'id'], sel ?? '']);
+      }
+      if (map.getLayer('ruhr-muni-selected-halo')) {
+        map.setFilter('ruhr-muni-selected-halo', ['==', ['get', 'id'], sel ?? '']);
+      }
+      if (map.getLayer('ruhr-muni-hover')) {
+        map.setFilter('ruhr-muni-hover', ['==', ['get', 'id'], hoverId]);
+      }
+    } catch {
+      // style may still be initializing
+    }
+  }, []);
+
+  // Unified MapLibre style: ONLY recreated when the active basemap or compact flag changes,
+  // so hover, click, and decade transitions never flicker or reload raster tiles.
+  const mapStyle = useMemo((): StyleSpecification => {
+    const isDark = activeBasemap.isDark;
+    const fillOpacity =
+      activeBasemap.category === 'satellite'
+        ? 0.48
+        : activeBasemap.category === 'data'
+          ? 0.62
+          : 0.54;
+    const borderColor = isDark ? 'rgba(255,255,255,0.45)' : 'rgba(51,65,85,0.55)';
+    const selectedColor = isDark ? '#ffffff' : '#0f172a';
+    const riverColor = isDark ? '#60a5fa' : '#2563eb';
+
+    const sources: StyleSpecification['sources'] = {
+      'basemap-base': {
+        type: 'raster',
+        tiles: activeBasemap.tiles,
+        tileSize: activeBasemap.tileSize,
+        maxzoom: activeBasemap.maxzoom,
+        attribution: activeBasemap.attribution,
+      },
+      'ruhr-municipalities': {
+        type: 'geojson',
+        data: latestDataRef.current.enrichedMunicipalities,
+      },
+      'ruhr-waterways': {
+        type: 'geojson',
+        data: waterways,
+      },
+    };
+
+    const layers: StyleSpecification['layers'] = [
+      {
+        id: 'basemap-background',
+        type: 'background',
+        paint: { 'background-color': activeBasemap.backgroundColor },
+      },
+      {
+        id: 'basemap-base-layer',
+        type: 'raster',
+        source: 'basemap-base',
+        minzoom: 0,
+        maxzoom: 22,
+      },
+      {
+        id: 'ruhr-muni-fill',
+        type: 'fill',
+        source: 'ruhr-municipalities',
+        paint: {
+          'fill-color': ['get', 'fill'],
+          'fill-opacity': fillOpacity,
+        },
+      },
+      {
+        id: 'ruhr-waterways-river',
+        type: 'line',
+        source: 'ruhr-waterways',
+        filter: ['!=', ['get', 'kind'], 'canal'],
+        paint: {
+          'line-color': riverColor,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1.2, 11, 2.6],
+          'line-opacity': 0.85,
+        },
+      },
+      {
+        id: 'ruhr-waterways-canal',
+        type: 'line',
+        source: 'ruhr-waterways',
+        filter: ['==', ['get', 'kind'], 'canal'],
+        paint: {
+          'line-color': riverColor,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.9, 11, 1.8],
+          'line-dasharray': [3, 2],
+          'line-opacity': 0.75,
+        },
+      },
+      {
+        id: 'ruhr-muni-line',
+        type: 'line',
+        source: 'ruhr-municipalities',
+        paint: {
+          'line-color': borderColor,
+          'line-width': compact ? 0.7 : 1,
+        },
+      },
+      {
+        id: 'ruhr-muni-hover',
+        type: 'line',
+        source: 'ruhr-municipalities',
+        filter: ['==', ['get', 'id'], latestDataRef.current.hoverId],
+        paint: {
+          'line-color': selectedColor,
+          'line-width': 2,
+          'line-opacity': 0.8,
+        },
+      },
+      {
+        id: 'ruhr-muni-selected-halo',
+        type: 'line',
+        source: 'ruhr-municipalities',
+        filter: ['==', ['get', 'id'], latestDataRef.current.selectedId ?? ''],
+        paint: {
+          'line-color': isDark ? 'rgba(15,23,42,0.7)' : 'rgba(255,255,255,0.85)',
+          'line-width': 5,
+        },
+      },
+      {
+        id: 'ruhr-muni-selected',
+        type: 'line',
+        source: 'ruhr-municipalities',
+        filter: ['==', ['get', 'id'], latestDataRef.current.selectedId ?? ''],
+        paint: {
+          'line-color': selectedColor,
+          'line-width': 2.5,
+        },
+      },
+    ];
+
+    if (activeBasemap.overlayTiles && activeBasemap.overlayTiles.length > 0) {
+      sources['basemap-overlay'] = {
+        type: 'raster',
+        tiles: activeBasemap.overlayTiles,
+        tileSize: activeBasemap.tileSize,
+        maxzoom: activeBasemap.maxzoom,
+      };
+      layers.push({
+        id: 'basemap-overlay-layer',
+        type: 'raster',
+        source: 'basemap-overlay',
+        minzoom: 0,
+        maxzoom: 22,
+        paint: {
+          'raster-opacity': activeBasemap.category === 'satellite' ? 0.9 : 0.95,
+        },
+      });
+    }
+
+    return {
+      version: 8,
+      sources,
+      layers,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeBasemap, waterways, compact]);
+
+  // Keep GeoJSON source updated immediately when decade changes without re-creating the whole style
+  useEffect(() => {
+    if (!isLoaded) return;
+    syncDynamicLayers();
+  }, [enrichedMunicipalities, selectedId, hover?.id, isLoaded, syncDynamicLayers]);
+
+  // Also re-sync immediately after basemap style switches finish loading
+  useEffect(() => {
+    const map = mapRef.current?.getMap?.();
+    if (!map || !isLoaded) return;
+    const onStyleLoad = () => syncDynamicLayers();
+    map.on('style.load', onStyleLoad);
+    return () => {
+      map.off('style.load', onStyleLoad);
+    };
+  }, [isLoaded, syncDynamicLayers]);
+
+  const fitRuhr = useCallback((duration = 400) => {
+    mapRef.current?.fitBounds(RUHR_BOUNDS, {
+      padding: compact ? 14 : 26,
+      duration,
     });
-  }
+  }, [compact]);
 
-  function reset() {
-    setTransform({ x: 0, y: 0, k: 1 });
-  }
+  const handleLoad = useCallback(() => {
+    setIsLoaded(true);
+    syncDynamicLayers();
+    fitRuhr(0);
+  }, [fitRuhr, syncDynamicLayers]);
 
-  function onPointerDown(e: React.PointerEvent<SVGSVGElement>) {
-    if (e.button !== 0) return;
-    moved.current = false;
-    drag.current = { x: e.clientX, y: e.clientY, tx: transform.x, ty: transform.y };
-    (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
-  }
-  function onPointerMove(e: React.PointerEvent<SVGSVGElement>) {
-    const d = drag.current;
-    if (!d) return;
-    const dxPx = e.clientX - d.x;
-    const dyPx = e.clientY - d.y;
-    if (Math.abs(dxPx) > 3 || Math.abs(dyPx) > 3) moved.current = true;
-    const rect = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
-    const dx = (dxPx / rect.width) * width;
-    const dy = (dyPx / rect.height) * height;
-    setTransform((t) => clampTransform({ ...t, x: d.tx + dx, y: d.ty + dy }));
-  }
-  function onPointerUp() {
-    drag.current = null;
-  }
-
-  const scaleKm = 10;
-  const center = projection([7.2, 51.5]);
-  const east = projection([7.2 + scaleKm / (111.32 * Math.cos((51.5 * Math.PI) / 180)), 51.5]);
-  const scalePx = center && east ? Math.abs(east[0] - center[0]) : 60;
-
-  const borderPath = useMemo(() => path(municipalities as FeatureCollection) || undefined, [path, municipalities]);
-
-  const waterLabelPoints = useMemo(() => {
-    const wanted = ["Rhein", "Ruhr", "Emscher", "Lippe", "Rhein-Herne-Kanal"];
-    const result: Array<{ name: string; x: number; y: number; rotate: number }> = [];
-    for (const name of wanted) {
-      const feats = waterways.features.filter((f) => (f.properties as { name?: string })?.name === name);
-      if (!feats.length) continue;
-      const f = feats[Math.floor(feats.length / 2)];
-      const geom = f.geometry as unknown as { type: string; coordinates?: number[][] };
-      if (!geom || geom.type !== "LineString" || !geom.coordinates || geom.coordinates.length < 2) continue;
-      const coords = geom.coordinates;
-      const mid = coords[Math.floor(coords.length / 2)];
-      const p = projection(mid as [number, number]);
-      if (!p) continue;
-      const next = coords[Math.min(coords.length - 1, Math.floor(coords.length / 2) + 3)] || mid;
-      const p2 = projection(next as [number, number]);
-      let angle = 0;
-      if (p2) angle = (Math.atan2(p2[1] - p[1], p2[0] - p[0]) * 180) / Math.PI;
-      if (angle > 80) angle -= 180;
-      if (angle < -80) angle += 180;
-      result.push({ name, x: p[0], y: p[1], rotate: angle });
+  const handleMouseMove = useCallback((e: MapLayerMouseEvent) => {
+    const feature = e.features?.[0];
+    if (!feature || !feature.properties) {
+      setHover(null);
+      return;
     }
-    return result;
-  }, [waterways, projection]);
+    const p = feature.properties;
+    setHover({
+      id: String(p.id ?? ''),
+      name: String(p.name ?? ''),
+      status: Number(p.status ?? 0),
+      delta: Number(p.delta ?? 0),
+      hasProfile: p.hasProfile === true || p.hasProfile === 'true',
+      x: e.point.x,
+      y: e.point.y,
+    });
+  }, []);
+
+  const handleMouseLeave = useCallback(() => {
+    setHover(null);
+  }, []);
+
+  const handleClick = useCallback(
+    (e: MapLayerMouseEvent) => {
+      const feature = e.features?.[0];
+      if (!feature?.properties?.id) return;
+      const id = String(feature.properties.id);
+      const name = feature.properties.name ? String(feature.properties.name) : undefined;
+      onSelect(id, name);
+    },
+    [onSelect],
+  );
+
+  const statusLabel = (s: number) => {
+    if (s < 1 || s > 5) return lang === 'de' ? 'Keine Daten' : 'No data';
+    return lang === 'de'
+      ? STATUS_COLORS[s as Status].label
+      : ['very weak', 'weak', 'medium', 'strong', 'very strong'][s - 1];
+  };
+
+  const hoveredCity = hover ? byId.get(hover.id) : null;
+  const hoveredEntry = hoveredCity ? getEntry(hoveredCity, decade) : null;
 
   return (
-    <div className="relative overflow-hidden rounded-lg bg-[#eef3f7] ring-1 ring-border/60 dark:bg-[#171a1c]">
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="block h-auto w-full touch-none select-none"
-        role="img"
-        aria-label="Ruhrgebiet"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerLeave={onPointerUp}
+    <div
+      ref={containerRef}
+      className={`relative overflow-hidden rounded-lg border border-border/70 bg-muted/40 ${
+        compact ? 'h-[260px] sm:h-[290px]' : 'h-[480px] sm:h-[580px]'
+      }`}
+    >
+      <BaseMap
+        ref={mapRef}
+        initialViewState={{
+          longitude: 7.145,
+          latitude: 51.518,
+          zoom: compact ? 7.6 : 8.5,
+        }}
+        mapStyle={mapStyle}
+        interactiveLayerIds={['ruhr-muni-fill']}
+        onLoad={handleLoad}
+        onMove={(e) => setZoom(e.viewState.zoom)}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+        onClick={handleClick}
+        cursor={hover ? 'pointer' : 'grab'}
+        attributionControl={false}
+        style={{ width: '100%', height: '100%' }}
       >
-        <defs>
-          <style>{".ruhr-label{font-family:var(--font-sans),ui-sans-serif,system-ui,sans-serif;fill:#1f2a33}.dark .ruhr-label{fill:#d7e0e7}"}</style>
-        </defs>
-        <rect x={0} y={0} width={width} height={height} fill="transparent" />
-        <g transform={`translate(${transform.x} ${transform.y}) scale(${transform.k})`}>
-          {borderPath && <path d={borderPath} fill="#eef4ea" stroke="none" />}
-          {municipalities.features.map((f) => {
-            const id = String((f.properties as { id?: string })?.id ?? "");
-            const city = byId.get(id);
-            const entry = city ? getEntry(city, decade) : null;
-            const fill = entry ? STATUS_COLORS[entry.status as Status].fill : "#e5e7eb";
-            const isSelected = id === selectedId;
-            const d = path(f as Feature);
-            if (!d) return null;
-            return (
-              <path
-                key={id}
-                d={d}
-                fill={fill}
-                stroke={isSelected ? "#0f172a" : "#647481"}
-                strokeWidth={(isSelected ? 2.2 : 0.9) / transform.k}
-                className="cursor-pointer transition-opacity duration-150 hover:opacity-90"
-                onClick={() => { if (!moved.current) onSelect(id); }}
+        {!compact && <ScaleControl position="bottom-left" unit="metric" maxWidth={110} />}
+
+        {visibleMarkers.map((m) => {
+          const isSelected = m.id === selectedId;
+          const syms = m.entry.symbols.slice(0, compact ? 1 : 2);
+          return (
+            <Marker
+              key={m.id}
+              longitude={m.lon}
+              latitude={m.lat}
+              anchor="top"
+              offset={[0, 10]}
+              style={{ zIndex: isSelected ? 20 : 10 }}
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelect(m.id, m.name);
+                }}
+                title={`${m.name} (${m.entry.status}/5)`}
+                className={`flex cursor-pointer items-center gap-0.5 rounded-full px-1.5 py-0.5 shadow-sm backdrop-blur-sm transition-[transform,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-95 ${
+                  isSelected
+                    ? 'bg-slate-900/90 text-white ring-2 ring-white/90'
+                    : 'bg-white/85 text-slate-800 ring-1 ring-slate-900/15 hover:bg-white'
+                }`}
               >
-                <title>{(f.properties as { name?: string })?.name}</title>
-              </path>
-            );
-          })}
-
-          {waterways.features.map((f, i) => {
-            const kind = (f.properties as { kind?: string })?.kind;
-            const isCanal = kind === "canal";
-            const d = path(f as Feature);
-            if (!d) return null;
-            return (
-              <path
-                key={i}
-                d={d}
-                fill="none"
-                stroke={isCanal ? "#6baed6" : "#4a90c8"}
-                strokeWidth={(isCanal ? 1.1 : 1.8) / Math.max(1, transform.k * 0.85)}
-                strokeDasharray={isCanal ? `${4 / transform.k} ${2.5 / transform.k}` : undefined}
-                strokeLinecap="round"
-                opacity={0.95}
-                pointerEvents="none"
-              />
-            );
-          })}
-
-          {cityPoints.map((p) => {
-            const city = byId.get(p.id);
-            if (!city) return null;
-            const entry = getEntry(city, decade);
-            const delta = statusDelta(city, decade);
-            const syms = entry.symbols.slice(0, compact ? 2 : 3);
-            const iconY = p.y + 4;
-            const iconStartX = p.x - (syms.length * 14) / 2;
-            return (
-              <g key={`icons-${p.id}`} pointerEvents="none">
                 {syms.map((sym, idx) => (
-                  <g key={`${p.id}-${sym}-${idx}`} transform={`translate(${iconStartX + idx * 14}, ${iconY})`}>
-                    <AtlasSymbol symbol={sym} size={12} color="#334155" />
-                  </g>
+                  <AtlasSymbol
+                    key={`${m.id}-${sym}-${idx}`}
+                    symbol={sym}
+                    size={compact ? 10 : 11}
+                    color={isSelected ? '#ffffff' : '#1e293b'}
+                  />
                 ))}
-                {delta !== 0 && (
-                  <g transform={`translate(${p.x + syms.length * 7 + 4}, ${p.y - 2})`}>
-                    {delta > 0 ? (
-                      <ArrowUpRight x={-6} y={-6} width={11} height={11} color="#166534" strokeWidth={2.2} />
-                    ) : (
-                      <ArrowDownRight x={-6} y={-6} width={11} height={11} color="#991b1b" strokeWidth={2.2} />
-                    )}
-                  </g>
+                {m.delta > 0 && (
+                  <ArrowUpRight
+                    className={`size-2.5 shrink-0 ${isSelected ? 'text-emerald-300' : 'text-emerald-700'}`}
+                    strokeWidth={2.5}
+                    aria-hidden="true"
+                  />
                 )}
-              </g>
-            );
-          })}
+                {m.delta < 0 && (
+                  <ArrowDownRight
+                    className={`size-2.5 shrink-0 ${isSelected ? 'text-rose-300' : 'text-rose-700'}`}
+                    strokeWidth={2.5}
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            </Marker>
+          );
+        })}
+      </BaseMap>
 
-          {labels.map((l) => (
-            <text
-              key={l.id}
-              x={l.x}
-              y={l.y}
-              textAnchor={l.anchor}
-              fontSize={7.5}
-              className="ruhr-label"
-              style={{ paintOrder: "stroke", stroke: "rgba(247,248,246,0.95)", strokeWidth: 2.5, strokeLinejoin: "round" }}
-              pointerEvents="none"
-            >
-              {l.name}
-            </text>
-          ))}
-
-          {waterLabelPoints.map((w) => (
-            <text
-              key={w.name}
-              x={w.x}
-              y={w.y}
-              fontSize={8}
-              fill="#3b7fb6"
-              fontStyle="italic"
-              transform={`rotate(${w.rotate}, ${w.x}, ${w.y})`}
-              style={{ paintOrder: "stroke", stroke: "rgba(247,248,246,0.9)", strokeWidth: 2 }}
-              pointerEvents="none"
-            >
-              {w.name}
-            </text>
-          ))}
-        </g>
-
-        <g transform={`translate(${width - 130}, ${height - 28})`}>
-          <line x1={0} y1={0} x2={scalePx} y2={0} stroke="currentColor" strokeWidth={1} />
-          <line x1={0} y1={-4} x2={0} y2={4} stroke="currentColor" strokeWidth={1} />
-          <line x1={scalePx} y1={-4} x2={scalePx} y2={4} stroke="currentColor" strokeWidth={1} />
-          <text x={scalePx / 2} y={-6} textAnchor="middle" fontSize={9} className="fill-foreground">
-            {scaleKm} km
-          </text>
-        </g>
-        <g transform={`translate(18, ${height - 18})`}>
-          <text fontSize={9} className="fill-muted-foreground">N</text>
-          <path d="M3 -28 L6 -18 L3 -21 L0 -18 Z" fill="currentColor" className="text-foreground" />
-        </g>
-      </svg>
-
-      <div className="absolute right-2 top-2 flex flex-col gap-1">
-        <button type="button" onClick={() => zoom(1.2)} className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-background/90 shadow-sm ring-1 ring-border/60 hover:bg-accent" aria-label="Zoom in"><Plus className="size-4" /></button>
-        <button type="button" onClick={() => zoom(0.83)} className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-background/90 shadow-sm ring-1 ring-border/60 hover:bg-accent" aria-label="Zoom out"><Minus className="size-4" /></button>
-        <button type="button" onClick={reset} className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-background/90 shadow-sm ring-1 ring-border/60 hover:bg-accent" aria-label="Reset"><RotateCcw className="size-3.5" /></button>
-      </div>
-
-      <div className="absolute left-2 top-2 rounded-md bg-background/90 px-2 py-1 text-[11px] font-medium shadow-sm ring-1 ring-border/60">
+      {/* Decade badge (top-left) */}
+      <div className="pointer-events-none absolute left-2.5 top-2.5 z-10 rounded-md bg-background/90 px-2 py-1 text-xs font-semibold tabular-nums shadow-sm ring-1 ring-border/60 backdrop-blur-sm">
         {decade}er
       </div>
+
+      {/* Zoom / reset controls (top-right) */}
+      <div className="absolute right-2.5 top-2.5 z-10 flex flex-col gap-1">
+        <button
+          type="button"
+          onClick={() => mapRef.current?.zoomIn({ duration: 200 })}
+          className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md bg-background/95 text-foreground shadow-sm ring-1 ring-border/60 backdrop-blur-sm transition-[transform,background-color] duration-150 hover:bg-accent active:scale-95"
+          aria-label={lang === 'de' ? 'Vergrößern' : 'Zoom in'}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={() => mapRef.current?.zoomOut({ duration: 200 })}
+          className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md bg-background/95 text-foreground shadow-sm ring-1 ring-border/60 backdrop-blur-sm transition-[transform,background-color] duration-150 hover:bg-accent active:scale-95"
+          aria-label={lang === 'de' ? 'Verkleinern' : 'Zoom out'}
+        >
+          <Minus className="size-4" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={() => fitRuhr(350)}
+          className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md bg-background/95 text-foreground shadow-sm ring-1 ring-border/60 backdrop-blur-sm transition-[transform,background-color] duration-150 hover:bg-accent active:scale-95"
+          aria-label={lang === 'de' ? 'Ansicht zurücksetzen' : 'Reset view'}
+        >
+          <RotateCcw className="size-3.5" aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* Hover tooltip */}
+      {hover && (
+        <div
+          className="pointer-events-none absolute z-20 max-w-[230px] rounded-lg border border-border/70 bg-background/95 px-2.5 py-2 text-xs shadow-lg backdrop-blur-md"
+          style={{
+            left: Math.min(hover.x + 14, (containerRef.current?.clientWidth ?? 400) - 210),
+            top: Math.max(hover.y - 10, 44),
+          }}
+        >
+          <div className="flex items-center justify-between gap-2 font-semibold text-foreground">
+            <span className="truncate">{hover.name}</span>
+            {hover.hasProfile && (
+              <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-foreground">
+                {hover.status}/5
+              </span>
+            )}
+          </div>
+          {hover.hasProfile ? (
+            <>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span>{statusLabel(hover.status)}</span>
+                {hover.delta !== 0 && (
+                  <span
+                    className={`inline-flex items-center font-medium ${
+                      hover.delta > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'
+                    }`}
+                  >
+                    {hover.delta > 0 ? `↗ +${hover.delta}` : `↘ ${hover.delta}`}
+                  </span>
+                )}
+              </div>
+              {hoveredEntry && hoveredEntry.symbols.length > 0 && (
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {hoveredEntry.symbols.map((sym) => (
+                    <span
+                      key={sym}
+                      className="inline-flex items-center gap-1 rounded bg-muted/80 px-1.5 py-0.5 text-[10px] text-foreground/85"
+                    >
+                      <AtlasSymbol symbol={sym} size={10} />
+                      {SYMBOL_LABELS[sym][lang]}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              {lang === 'de' ? 'Kein Profil verknüpft' : 'No linked profile'}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Attribution badge (bottom-right) */}
+      <div
+        className="absolute bottom-1.5 right-2 z-10 rounded bg-background/80 px-1.5 py-0.5 text-[9px] text-muted-foreground backdrop-blur-sm [&_a]:underline [&_a]:underline-offset-2"
+        dangerouslySetInnerHTML={{ __html: activeBasemap.attributionHtml }}
+      />
     </div>
   );
 }

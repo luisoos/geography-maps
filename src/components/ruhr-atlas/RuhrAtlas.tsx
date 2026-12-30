@@ -1,6 +1,7 @@
-﻿"use client";
+"use client";
 
-import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useMemo, useState } from "react";
 import type { FeatureCollection, Geometry } from "geojson";
 import municipalitiesData from "@/lib/ruhr-atlas/municipalities.json";
 import waterwaysData from "@/lib/ruhr-atlas/waterways.json";
@@ -8,7 +9,9 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import RuhrAtlasMap from "./RuhrAtlasMap";
+import { BasemapSwitcher } from "@/components/maps/BasemapSwitcher";
+import { DEFAULT_BASEMAP_ID, type BasemapId } from "@/lib/maps/basemaps";
+import RuhrAtlasTilePreview from "./RuhrAtlasTilePreview";
 import { AtlasSymbol } from "./AtlasSymbols";
 import {
   RUHR_CITIES,
@@ -30,6 +33,15 @@ import {
   ResponsiveContainer,
 } from "recharts";
 
+const RuhrAtlasMap = dynamic(() => import("./RuhrAtlasMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[480px] w-full items-center justify-center rounded-lg border border-border/70 bg-muted/40 sm:h-[580px]">
+      <div className="size-6 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-foreground/70" />
+    </div>
+  ),
+});
+
 type Dict = {
   title: string; subtitle: string; decade: string; allDecades: string; single: string; compare: string; focus: string;
   prev: string; next: string; zoomIn: string; zoomOut: string; reset: string; legend: string; status: string; statusNote: string;
@@ -47,10 +59,22 @@ const waterways = waterwaysData as unknown as Water;
 export default function RuhrAtlas({ lang, t }: { lang: "de" | "en"; t: Dict }) {
   const [decade, setDecade] = useState<Decade>(1960);
   const [selectedId, setSelectedId] = useState<string | null>("05914000");
+  const [selectedFallbackName, setSelectedFallbackName] = useState<string | null>(null);
   const [mode, setMode] = useState<"single" | "compare" | "all">("single");
   const [compareDecades, setCompareDecades] = useState<Decade[]>([1930, 1960, 1990, 2020]);
+  const [basemap, setBasemap] = useState<BasemapId>(DEFAULT_BASEMAP_ID);
 
   const selected = useMemo(() => RUHR_CITIES.find((c) => c.id === selectedId) ?? null, [selectedId]);
+
+  const handleSelectCity = useCallback((id: string, name?: string) => {
+    setSelectedId(id);
+    setSelectedFallbackName(name ?? null);
+  }, []);
+
+  const handleFocusDecade = useCallback((d: Decade) => {
+    setDecade(d);
+    setMode("single");
+  }, []);
 
   const movers = useMemo(() => {
     const rows = RUHR_CITIES.map((c) => ({ city: c, delta: overallDelta(c, 1930, 2020), from: getEntry(c, 1930).status, to: getEntry(c, 2020).status }));
@@ -82,13 +106,22 @@ export default function RuhrAtlas({ lang, t }: { lang: "de" | "en"; t: Dict }) {
   return (
     <div className="space-y-4">
       <div className="space-y-3">
-        <Tabs value={mode} onValueChange={(v) => setMode(v as "single" | "compare" | "all")}>
-          <TabsList>
-            <TabsTrigger value="single">{t.single}</TabsTrigger>
-            <TabsTrigger value="compare">{t.compare}</TabsTrigger>
-            <TabsTrigger value="all">{t.allDecades}</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Tabs value={mode} onValueChange={(v) => setMode(v as "single" | "compare" | "all")}>
+            <TabsList>
+              <TabsTrigger value="single">{t.single}</TabsTrigger>
+              <TabsTrigger value="compare">{t.compare}</TabsTrigger>
+              <TabsTrigger value="all">{t.allDecades}</TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          <BasemapSwitcher
+            value={basemap}
+            onChange={setBasemap}
+            lang={lang}
+            align="end"
+          />
+        </div>
 
         {mode === "single" && (
           <div className="flex flex-wrap items-center gap-2">
@@ -105,7 +138,7 @@ export default function RuhrAtlas({ lang, t }: { lang: "de" | "en"; t: Dict }) {
             <span className="text-xs text-muted-foreground">{lang === "de" ? "oder auswählen:" : "or pick:"}</span>
             <div className="flex flex-wrap gap-1">
               {RUHR_DECADES.map((d) => (
-                <Button key={d} variant={decade === d ? "secondary" : "ghost"} size="sm" className="h-8 px-2 text-xs" onClick={() => setDecade(d)}>
+                <Button key={d} variant={decade === d ? "secondary" : "ghost"} size="sm" className="h-8 px-2 text-xs tabular-nums" onClick={() => setDecade(d)}>
                   {d}er
                 </Button>
               ))}
@@ -117,13 +150,13 @@ export default function RuhrAtlas({ lang, t }: { lang: "de" | "en"; t: Dict }) {
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm text-muted-foreground">{t.compareHint}</span>
-              <span className="text-xs text-muted-foreground">({compareDecades.length}/4)</span>
+              <span className="text-xs text-muted-foreground tabular-nums">({compareDecades.length}/4)</span>
             </div>
             <div className="flex flex-wrap gap-1">
               {RUHR_DECADES.map((d) => {
                 const active = compareDecades.includes(d);
                 return (
-                  <Button key={d} variant={active ? "secondary" : "outline"} size="sm" className="h-8 px-2.5 text-xs" onClick={() => toggleCompare(d)}>
+                  <Button key={d} variant={active ? "secondary" : "outline"} size="sm" className="h-8 px-2.5 text-xs tabular-nums" onClick={() => toggleCompare(d)}>
                     {d}er
                   </Button>
                 );
@@ -133,7 +166,7 @@ export default function RuhrAtlas({ lang, t }: { lang: "de" | "en"; t: Dict }) {
         )}
 
         {mode === "all" && (
-          <p className="text-sm text-muted-foreground">{lang === "de" ? "Alle zehn Jahrzehnte im Überblick (scrollen zum Vergleichen)." : "All ten decades at a glance (scroll to compare)."}</p>
+          <p className="text-sm text-muted-foreground">{lang === "de" ? "Alle zehn Jahrzehnte im Überblick (scrollen zum Vergleichen oder über das Symbol in die Einzelansicht wechseln)." : "All ten decades at a glance (scroll to compare or use the expand icon to open single view)."}</p>
         )}
       </div>
 
@@ -142,17 +175,48 @@ export default function RuhrAtlas({ lang, t }: { lang: "de" | "en"; t: Dict }) {
           {mode === "all" ? (
             <div className="grid gap-3 md:grid-cols-2">
               {RUHR_DECADES.map((d) => (
-                <RuhrAtlasMap key={d} municipalities={municipalities} waterways={waterways} cities={RUHR_CITIES} decade={d} selectedId={selectedId} onSelect={setSelectedId} lang={lang === "de" ? "de" : "en"} compact />
+                <RuhrAtlasTilePreview
+                  key={d}
+                  municipalities={municipalities}
+                  waterways={waterways}
+                  cities={RUHR_CITIES}
+                  decade={d}
+                  selectedId={selectedId}
+                  onSelect={handleSelectCity}
+                  onFocusDecade={handleFocusDecade}
+                  basemap={basemap}
+                  lang={lang}
+                />
               ))}
             </div>
           ) : mode === "compare" ? (
             <div className="grid gap-3 md:grid-cols-2">
               {compareDecades.map((d) => (
-                <RuhrAtlasMap key={d} municipalities={municipalities} waterways={waterways} cities={RUHR_CITIES} decade={d} selectedId={selectedId} onSelect={setSelectedId} lang={lang === "de" ? "de" : "en"} compact />
+                <RuhrAtlasMap
+                  key={d}
+                  municipalities={municipalities}
+                  waterways={waterways}
+                  cities={RUHR_CITIES}
+                  decade={d}
+                  selectedId={selectedId}
+                  onSelect={handleSelectCity}
+                  basemap={basemap}
+                  lang={lang}
+                  compact
+                />
               ))}
             </div>
           ) : (
-            <RuhrAtlasMap municipalities={municipalities} waterways={waterways} cities={RUHR_CITIES} decade={decade} selectedId={selectedId} onSelect={setSelectedId} lang={lang === "de" ? "de" : "en"} />
+            <RuhrAtlasMap
+              municipalities={municipalities}
+              waterways={waterways}
+              cities={RUHR_CITIES}
+              decade={decade}
+              selectedId={selectedId}
+              onSelect={handleSelectCity}
+              basemap={basemap}
+              lang={lang}
+            />
           )}
 
           <Card className="ring-foreground/5">
@@ -193,11 +257,24 @@ export default function RuhrAtlas({ lang, t }: { lang: "de" | "en"; t: Dict }) {
         <div className="space-y-4">
           <Card className="ring-foreground/5">
             <CardHeader>
-              <CardTitle className="text-base">{t.selectedCity}{selected ? `: ${selected.name}` : ""}</CardTitle>
+              <CardTitle className="text-base">
+                {t.selectedCity}
+                {selected
+                  ? `: ${selected.name}`
+                  : selectedFallbackName
+                    ? `: ${selectedFallbackName}`
+                    : ""}
+              </CardTitle>
             </CardHeader>
             <CardContent>
               {!selected ? (
-                <p className="text-sm text-muted-foreground">{t.noCity}</p>
+                <p className="text-sm text-muted-foreground">
+                  {selectedFallbackName
+                    ? lang === "de"
+                      ? `Für „${selectedFallbackName}“ ist im Datensatz aktuell kein Verlaufsprofil verknüpft.`
+                      : `No historical profile is currently linked for "${selectedFallbackName}".`
+                    : t.noCity}
+                </p>
               ) : (
                 <div className="space-y-4">
                   <div>

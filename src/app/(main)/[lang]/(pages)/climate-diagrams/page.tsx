@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getDictionary, hasLocale } from "../../dictionaries";
+import { BackToHome } from "@/components/back-to-home";
 import ClimateDiagramGenerator from "@/components/climate-diagram-generator";
 
 export default async function ClimateDiagrams({
@@ -15,8 +16,11 @@ export default async function ClimateDiagrams({
 
   return (
     <div>
-      <h1 className="animate-main-entrance text-xl" data-delay="0">{dictionary.climateDiagrams.title}</h1>
-      <div className="animate-main-entrance" data-delay="1">
+      <div className="animate-main-entrance mb-3" data-delay="0">
+        <BackToHome href={`/${lang}`} label={dictionary.home.backToOverview} />
+      </div>
+      <h1 className="animate-main-entrance text-xl" data-delay="1">{dictionary.climateDiagrams.title}</h1>
+      <div className="animate-main-entrance" data-delay="2">
         <ClimateDiagramGenerator
         lang={lang}
         placeholder={dictionary.climateDiagrams.searchPlaceholder}

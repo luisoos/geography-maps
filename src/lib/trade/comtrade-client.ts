@@ -10,6 +10,28 @@ function getApiKey(): string {
   return key;
 }
 
+export class ComtradeRateLimitError extends Error {
+  readonly status = 429;
+  readonly retryAfterSeconds: number;
+
+  constructor(message: string, retryAfterSeconds = 300) {
+    super(message);
+    this.name = 'ComtradeRateLimitError';
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+function parseRetryAfter(header: string | null): number {
+  if (!header) return 300;
+  const numeric = Number(header);
+  if (Number.isFinite(numeric) && numeric > 0) return Math.ceil(numeric);
+  const dateMs = Date.parse(header);
+  if (!Number.isNaN(dateMs)) {
+    return Math.max(60, Math.ceil((dateMs - Date.now()) / 1000));
+  }
+  return 300;
+}
+
 export async function fetchComtradeData(params: {
   reporterCode: number;
   flowCode: FlowMode;
@@ -18,9 +40,9 @@ export async function fetchComtradeData(params: {
   maxRecords?: number;
 }): Promise<ComtradeApiResponse> {
   const { reporterCode, flowCode, year, partnerCode, maxRecords = 500 } = params;
-  
+
   const flowCodeValue = flowCode === 'export' ? 'X' : 'M';
-  
+
   const url = new URL(`${COMTRADE_BASE_URL}/C/A/HS`);
   url.searchParams.set('flowCode', flowCodeValue);
   url.searchParams.set('reporterCode', String(reporterCode));
@@ -28,24 +50,29 @@ export async function fetchComtradeData(params: {
   url.searchParams.set('cmdCode', 'TOTAL');
   url.searchParams.set('maxrecords', String(maxRecords));
   url.searchParams.set('subscription-key', getApiKey());
-  
+
   if (partnerCode !== undefined) {
     url.searchParams.set('partnerCode', String(partnerCode));
   }
-  
+
   const response = await fetch(url.toString(), {
     headers: {
-      'Accept': 'application/json',
+      Accept: 'application/json',
     },
-    next: {
-      revalidate: year < new Date().getFullYear() ? 86400 * 30 : 86400,
-      tags: [`comtrade:${year}:${reporterCode}:${flowCodeValue}`],
-    },
+    cache: 'no-store',
   });
-  
+
+  if (response.status === 429) {
+    const retryAfter = parseRetryAfter(response.headers.get('retry-after'));
+    throw new ComtradeRateLimitError(
+      `Comtrade API error: 429 Too Many Requests`,
+      retryAfter,
+    );
+  }
+
   if (!response.ok) {
     throw new Error(`Comtrade API error: ${response.status} ${response.statusText}`);
   }
-  
+
   return response.json() as Promise<ComtradeApiResponse>;
 }

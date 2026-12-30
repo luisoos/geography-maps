@@ -26,7 +26,7 @@ function TabsList({
     <TabsPrimitive.List
       data-slot="tabs-list"
       className={cn(
-        "inline-flex w-fit flex-wrap items-center gap-1 rounded-lg border bg-muted/50 p-1 text-muted-foreground",
+        "inline-flex h-9 w-fit flex-wrap items-center justify-center gap-0.5 rounded-lg bg-muted p-[3px] text-muted-foreground",
         className
       )}
       {...props}
@@ -42,7 +42,10 @@ function TabsTrigger({
     <TabsPrimitive.Tab
       data-slot="tabs-trigger"
       className={cn(
-        "inline-flex cursor-pointer items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-[active]:bg-background data-[active]:text-foreground data-[active]:shadow-sm aria-selected:bg-background aria-selected:text-foreground aria-selected:shadow-sm",
+        "inline-flex h-[calc(100%-1px)] cursor-pointer items-center justify-center rounded-[calc(var(--radius-lg)-3px)] px-3 py-1 text-sm font-medium whitespace-nowrap text-foreground/65 outline-none transition-[transform,color,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50",
+        "aria-selected:bg-background aria-selected:text-foreground aria-selected:shadow-sm",
+        "data-active:bg-background data-active:text-foreground data-active:shadow-sm",
+        "dark:aria-selected:bg-card dark:data-active:bg-card dark:text-muted-foreground dark:aria-selected:text-foreground dark:data-active:text-foreground",
         className
       )}
       {...props}

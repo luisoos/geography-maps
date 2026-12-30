@@ -3,7 +3,8 @@
     "title": "Sammlung von Geografiekarten",
     "climateDiagrams": "Klimadiagramm-Generator",
     "trade": "Weltkarte des Handels",
-    "ruhrAtlas": "Ruhrgebiets-Atlas (1930er–2020er)"
+    "ruhrAtlas": "Ruhrgebiets-Atlas (1930er–2020er)",
+    "backToOverview": "Zurück zur Übersicht"
   },
   "shared": {
     "color": "Farbe",
@@ -121,7 +122,7 @@
     "backToWorld": "Zurück zur Weltkarte",
     "yearLabel": "Jahr",
     "selectYear": "Jahr auswählen",
-    "demoNotice": "Beispielhafte Demo-Daten werden angezeigt. COMTRADE_API_KEY in .env.local setzen, um Live-Handelsströme zu laden."
+    "demoNotice": "Demo-Daten aktiv (API-Limit erreicht oder kein COMTRADE_API_KEY). Ergebnisse werden lokal zwischengespeichert."
   },
   "ruhrAtlas": {
     "title": "Ruhrgebiets-Atlas",

@@ -27,5 +27,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next|api|favicon.ico).*)"],
+  matcher: [
+    "/((?!_next|api|maplibre|data|favicon\\.ico|.*\\.(?:js|mjs|css|json|geojson|svg|png|jpg|jpeg|webp|gif|ico|woff|woff2|map)$).*)",
+  ],
 };

@@ -3,7 +3,8 @@
     "title": "Collection of Geography Maps",
     "climateDiagrams": "Climate Diagram Generator",
     "trade": "Global Trade Map",
-    "ruhrAtlas": "Ruhr Area Atlas (1930s–2020s)"
+    "ruhrAtlas": "Ruhr Area Atlas (1930s–2020s)",
+    "backToOverview": "Back to overview"
   },
   "shared": {
     "color": "Color",
@@ -121,7 +122,7 @@
     "backToWorld": "Go back to world view",
     "yearLabel": "Year",
     "selectYear": "Select a year",
-    "demoNotice": "Showing illustrative demo data. Set COMTRADE_API_KEY in .env.local to load live trade flows."
+    "demoNotice": "Showing demo data (API rate limit reached or missing COMTRADE_API_KEY). Live responses are cached locally."
   },
   "ruhrAtlas": {
     "title": "Ruhr Area Atlas",

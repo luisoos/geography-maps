@@ -1,0 +1,162 @@
+{
+  "home": {
+    "title": "Collection of Geography Maps",
+    "climateDiagrams": "Climate Diagram Generator",
+    "trade": "Global Trade Map",
+    "ruhrAtlas": "Ruhr Area Atlas (1930s–2020s)"
+  },
+  "shared": {
+    "color": "Color",
+    "colorDescription": "Select the line color for the climate diagram."
+  },
+  "climateDiagrams": {
+    "title": "Climate Diagram Generator",
+    "searchPlaceholder": "Search for a city ...",
+    "noCities": "No cities found.",
+    "generate": "Create Climate Diagram",
+    "generateLoading": "Creating Climate Diagram ...",
+    "displayPrecipitationAsLineMessage": "Display precipitation as line",
+    "showMinMessage": "Show minimum temperature",
+    "showMaxMessage": "Show maximum temperature",
+    "showMeanMessage": "Show mean temperature",
+    "error": "The climate diagram could not be generated.",
+    "displaySettingsHeading": "Display",
+    "colorsHeading": "Colors",
+    "precipitationColorMessage": "Precipitation color",
+    "chart": {
+      "meanTemperature": "Temperature (°C)",
+      "minimumTemperature": "Minimum temperature (°C)",
+      "maximumTemperature": "Maximum temperature (°C)",
+      "precipitation": "Precipitation (mm)",
+      "diagram": "Climate diagram",
+      "monthlyNormals": "Monthly climate normals",
+      "koppenGeiger": "Köppen-Geiger",
+      "stats": "Climate statistics",
+      "temperatureCategory": "Temperature",
+      "precipitationCategory": "Precipitation",
+      "locationCategory": "Location",
+      "northernHemisphere": "Northern hemisphere",
+      "southernHemisphere": "Southern hemisphere"
+    },
+    "stats": {
+      "MAT": {
+        "label": "Mean annual temperature",
+        "unit": "°C",
+        "description": "Average of the twelve monthly mean temperatures"
+      },
+      "MAP": {
+        "label": "Annual precipitation",
+        "unit": "mm",
+        "description": "Sum of the twelve monthly precipitation totals"
+      },
+      "tCold": {
+        "label": "Coldest month",
+        "unit": "°C",
+        "description": "Mean temperature of the coldest month"
+      },
+      "tHot": {
+        "label": "Warmest month",
+        "unit": "°C",
+        "description": "Mean temperature of the warmest month"
+      },
+      "tmon10": {
+        "label": "Months above 10 °C",
+        "unit": "",
+        "description": "Number of months with mean temperature above 10 °C"
+      },
+      "pDry": {
+        "label": "Driest month",
+        "unit": "mm",
+        "description": "Precipitation of the driest month of the year"
+      },
+      "pSdry": {
+        "label": "Driest summer month",
+        "unit": "mm",
+        "description": "Driest month of the summer half-year (Apr–Sep)"
+      },
+      "pSwet": {
+        "label": "Wettest summer month",
+        "unit": "mm",
+        "description": "Wettest month of the summer half-year (Apr–Sep)"
+      },
+      "pWdry": {
+        "label": "Driest winter month",
+        "unit": "mm",
+        "description": "Driest month of the winter half-year (Oct–Mar)"
+      },
+      "pWwet": {
+        "label": "Wettest winter month",
+        "unit": "mm",
+        "description": "Wettest month of the winter half-year (Oct–Mar)"
+      },
+      "pSummerShare": {
+        "label": "Summer precipitation share",
+        "unit": "%",
+        "description": "Share of the summer half-year in annual precipitation"
+      },
+      "northern": {
+        "label": "Hemisphere",
+        "unit": "",
+        "description": "Northern or southern hemisphere, controls summer months"
+      }
+    }
+  },
+  "trade": {
+    "title": "Global Trade Map",
+    "searchPlaceholder": "Search for a country ...",
+    "loading": "Loading trade data…",
+    "loadingDetail": "Aggregating bilateral flows from UN Comtrade…",
+    "error": "Failed to load trade data",
+    "errorHint": "Set COMTRADE_API_KEY in .env.local to load live data.",
+    "exports": "Exports",
+    "imports": "Imports",
+    "world": "World",
+    "tradeFlow": "Trade flow",
+    "country": "Country",
+    "inbound": "In",
+    "outbound": "Out",
+    "exportsTo": "Top export destinations",
+    "importsFrom": "Top import origins",
+    "balance": "Balance",
+    "backToWorld": "Go back to world view",
+    "yearLabel": "Year",
+    "selectYear": "Select a year",
+    "demoNotice": "Showing illustrative demo data. Set COMTRADE_API_KEY in .env.local to load live trade flows."
+  },
+  "ruhrAtlas": {
+    "title": "Ruhr Area Atlas",
+    "subtitle": "Prosperity and reputation of the 53 Ruhr municipalities in comparison – 1930s to 2020s (assessment).",
+    "decade": "Decade",
+    "allDecades": "All decades",
+    "single": "Single view",
+    "compare": "Compare",
+    "focus": "Focus",
+    "prev": "Previous decade",
+    "next": "Next decade",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "reset": "Reset view",
+    "legend": "Legend",
+    "status": "Status (prosperity/reputation)",
+    "statusNote": "Assessment within the Ruhr comparison, not an economic boom measure.",
+    "symbols": "Symbols",
+    "selectedCity": "Selected city",
+    "noCity": "Select a city on the map to see its trajectory and context.",
+    "trajectory": "Trajectory (status)",
+    "decadeTexts": "Context by decade",
+    "risers": "Biggest risers (1930s→2020s)",
+    "fallers": "Biggest fallers (1930s→2020s)",
+    "uncertain": "uncertain / rough classification",
+    "estimate": "assessment",
+    "sources": "Sources & data notes",
+    "sourceGeo": "Municipal boundaries: BKG, VG250 (administrative areas 1:250,000), as of 2026-01-01, dl-de/by-2-0 (www.govdata.de/dl-de/by-2-0).",
+    "sourceWater": "Waterways: © OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/copyright), derived geometries (Rhine, Ruhr, Emscher, Lippe, Rhine-Herne Canal).",
+    "sourceHistory": "Historical context (selection): Regionalverband Ruhr (RVR, rvr.ruhr); Route of Industrial Heritage / LWL Industrial Heritage; municipal/county profiles; IT.NRW (context). Status values are editorial assessments, not official indices.",
+    "compareHint": "Select up to 4 decades.",
+    "show": "Show",
+    "of": "of",
+    "rank": "Rank",
+    "city": "City",
+    "change": "Change"
+  }
+}

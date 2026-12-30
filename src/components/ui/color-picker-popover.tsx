@@ -1,5 +1,4 @@
 import { ChevronDownIcon } from "lucide-react";
-import { Button } from "./button";
 import { Popover, PopoverContent, PopoverHeader, PopoverTrigger, PopoverTitle, PopoverDescription } from "./popover";
 import { HexColorPicker } from "react-colorful";
 
@@ -16,8 +15,10 @@ export default function ColorPickerPopover({
 }) {
   return (
     <Popover>
-      <PopoverTrigger>
-        <Button variant="ghost" size="sm"><div className="mr-1 h-3 w-3 rounded-full border" style={{ backgroundColor: color }} /><span className="text-sm">{label}</span><ChevronDownIcon size={16} /></Button>
+      <PopoverTrigger className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium hover:bg-accent hover:text-accent-foreground transition-colors">
+        <div className="mr-0.5 h-3 w-3 rounded-full border" style={{ backgroundColor: color }} />
+        <span>{label}</span>
+        <ChevronDownIcon size={16} />
       </PopoverTrigger>
       <PopoverContent className="min-w-auto w-min">
         <PopoverHeader>

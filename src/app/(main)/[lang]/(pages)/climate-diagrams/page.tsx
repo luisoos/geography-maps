@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getDictionary, hasLocale } from "../dictionaries";
+import { getDictionary, hasLocale } from "../../dictionaries";
 import ClimateDiagramGenerator from "@/components/climate-diagram-generator";
 
 export default async function ClimateDiagrams({
@@ -15,8 +15,9 @@ export default async function ClimateDiagrams({
 
   return (
     <div>
-      <h1 className="text-xl">{dictionary.climateDiagrams.title}</h1>
-      <ClimateDiagramGenerator
+      <h1 className="animate-main-entrance text-xl" data-delay="0">{dictionary.climateDiagrams.title}</h1>
+      <div className="animate-main-entrance" data-delay="1">
+        <ClimateDiagramGenerator
         lang={lang}
         placeholder={dictionary.climateDiagrams.searchPlaceholder}
         emptyMessage={dictionary.climateDiagrams.noCities}
@@ -37,6 +38,7 @@ export default async function ClimateDiagrams({
         colorsHeading={dictionary.climateDiagrams.colorsHeading}
         precipitationColorMessage={dictionary.climateDiagrams.precipitationColorMessage}
       />
+      </div>
     </div>
   );
 }

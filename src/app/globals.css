@@ -85,11 +85,6 @@
 }
 
 @layer base {
-  * {
-    border-color: var(--border);
-    outline-color: color-mix(in oklab, var(--ring) 50%, transparent);
-    @apply border-border outline-ring/50;
-  }
   body {
     @apply bg-background text-foreground;
   }
@@ -135,4 +130,281 @@ body {
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+}
+
+/* ==================================================================
+   Trade Map — fullscreen Apple-Maps-style interface
+   ================================================================== */
+
+.trade-root {
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 40%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 70%),
+    #e8edf2;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display",
+    "SF Pro Text", "Segoe UI", system-ui, "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.trade-root *,
+.trade-root *::before,
+.trade-root *::after {
+  box-sizing: border-box;
+}
+
+/* MapLibre map container — always fill the viewport */
+.trade-root .maplibregl-map {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  background: #e8edf2;
+}
+
+.trade-root .maplibregl-canvas-container,
+.trade-root .maplibregl-canvas,
+.trade-root canvas {
+  outline: none !important;
+}
+
+/* Hide map buttons / attribution: the app owns the UI */
+.trade-root .maplibregl-ctrl,
+.trade-root .maplibregl-ctrl-attrib,
+.trade-root .maplibregl-ctrl-bottom-right,
+.trade-root .maplibregl-ctrl-bottom-left {
+  display: none !important;
+}
+
+/* deck.gl canvas container */
+.trade-root .deck-container,
+.deck-container {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  overflow: hidden !important;
+}
+
+/* Floating glass panel (InfoPanel / tooltips) */
+.trade-glass {
+  background: rgba(255, 255, 255, 0.72);
+  border: 0.5px solid rgba(60, 70, 80, 0.08);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.03),
+    0 8px 20px -2px rgba(0, 0, 0, 0.08),
+    0 32px 80px -8px rgba(0, 0, 0, 0.12);
+}
+
+/* Hover tooltip on flows / locations */
+.trade-tooltip {
+  position: fixed;
+  z-index: 200;
+  pointer-events: none;
+  border-radius: 14px;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.8);
+  border: 0.5px solid rgba(60, 70, 80, 0.08);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.04),
+    0 12px 28px -2px rgba(0, 0, 0, 0.12);
+}
+
+/* Numeric values: light, refined */
+.trade-number {
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==================================================================
+   Animation tokens (from animate / apple-design skills)
+   ================================================================== */
+
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* --- Keyframes --- */
+
+@keyframes trade-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes trade-fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes trade-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes trade-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* --- Entry classes (used with @starting-style) --- */
+
+/* Tooltip: scale-in, 125ms ease-out */
+.trade-tooltip {
+  animation: trade-scale-in 125ms var(--ease-out) both;
+}
+
+/* InfoPanel: slide-up, 250ms ease-out */
+.trade-panel-enter {
+  animation: trade-slide-up 250ms var(--ease-out) both;
+}
+
+/* Controls pill: fade-in-up, 200ms ease-out */
+.trade-controls-enter {
+  animation: trade-fade-in-up 200ms var(--ease-out) both;
+}
+
+/* General entrance: fade-in-up, staggerable via --trade-stagger */
+.trade-stagger-enter {
+  opacity: 0;
+  transform: translateY(8px);
+  animation: trade-fade-in-up 280ms var(--ease-out) both;
+  animation-delay: var(--trade-stagger, 0ms);
+}
+
+/* Opacity-only entrance: safe to combine with transform utilities
+   (e.g. -translate-x-1/2 for centering) — use this instead of
+   .trade-stagger-enter whenever the element relies on a transform. */
+.trade-fade-enter {
+  opacity: 0;
+  animation: trade-fade-in 280ms var(--ease-out) both;
+  animation-delay: var(--trade-stagger, 0ms);
+}
+
+/* Loading state */
+.trade-loading-enter {
+  animation: trade-fade-in 200ms ease both;
+}
+
+/* Dropdown / menu: scale from trigger (top-right for the year list) */
+.trade-dropdown {
+  transform-origin: top right;
+  animation: trade-scale-in 200ms var(--ease-out) both;
+}
+
+/* --- Button press feedback (:active) --- */
+
+/* All pressable trade buttons */
+.trade-root button,
+.trade-root [role="tab"] {
+  transition:
+    transform 100ms ease,
+    background 200ms ease,
+    color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.trade-root button:active,
+.trade-root [role="tab"]:active {
+  transform: scale(0.97);
+}
+
+/* --- Hover gating (desktop only) --- */
+
+@media (hover: hover) and (pointer: fine) {
+  .trade-glass:hover {
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.03),
+      0 12px 28px -2px rgba(0, 0, 0, 0.10),
+      0 40px 100px -10px rgba(0, 0, 0, 0.14);
+  }
+}
+
+/* --- Stagger delay utilities --- */
+
+[data-stagger="0"] { --trade-stagger: 0ms; }
+[data-stagger="1"] { --trade-stagger: 50ms; }
+[data-stagger="2"] { --trade-stagger: 100ms; }
+[data-stagger="3"] { --trade-stagger: 150ms; }
+[data-stagger="4"] { --trade-stagger: 200ms; }
+[data-stagger="5"] { --trade-stagger: 250ms; }
+
+/* --- Reduced motion --- */
+
+@media (prefers-reduced-motion: reduce) {
+  .trade-tooltip,
+  .trade-panel-enter,
+  .trade-controls-enter,
+  .trade-dropdown,
+  .trade-stagger-enter,
+  .trade-fade-enter,
+  .trade-loading-enter {
+    animation-duration: 0ms !important;
+    animation-delay: 0ms !important;
+  }
+
+  .trade-root button:active,
+  .trade-root [role="tab"]:active {
+    transform: none !important;
+  }
+}
+
+/* ==================================================================
+   Main site animations
+   ================================================================== */
+
+@keyframes main-fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-main-entrance {
+  opacity: 0;
+  animation: main-fade-in-up 350ms var(--ease-out) both;
+  animation-delay: var(--entrance-delay, 0ms);
+}
+
+.animate-main-entrance[data-delay="0"] { --entrance-delay: 0ms; }
+.animate-main-entrance[data-delay="1"] { --entrance-delay: 60ms; }
+.animate-main-entrance[data-delay="2"] { --entrance-delay: 120ms; }
+.animate-main-entrance[data-delay="3"] { --entrance-delay: 180ms; }
+.animate-main-entrance[data-delay="4"] { --entrance-delay: 240ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-main-entrance {
+    animation: none !important;
+    opacity: 1 !important;
+  }
 }

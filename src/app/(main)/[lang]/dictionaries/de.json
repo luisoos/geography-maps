@@ -1,0 +1,162 @@
+{
+  "home": {
+    "title": "Sammlung von Geografiekarten",
+    "climateDiagrams": "Klimadiagramm-Generator",
+    "trade": "Weltkarte des Handels",
+    "ruhrAtlas": "Ruhrgebiets-Atlas (1930er–2020er)"
+  },
+  "shared": {
+    "color": "Farbe",
+    "colorDescription": "Farbe der Linie im Klimadiagramm auswählen."
+  },
+  "climateDiagrams": {
+    "title": "Klimadiagramm-Generator",
+    "searchPlaceholder": "Stadt suchen ...",
+    "noCities": "Keine Städte gefunden.",
+    "generate": "Klimadiagramm erstellen",
+    "generateLoading": "Klimadiagramm wird erstellt ...",
+    "displayPrecipitationAsLineMessage": "Niederschlag als Linie anzeigen",
+    "showMinMessage": "Minimale Temperatur anzeigen",
+    "showMaxMessage": "Maximale Temperatur anzeigen",
+    "showMeanMessage": "Mittlere Temperatur anzeigen",
+    "error": "Klimadiagramm konnte nicht erstellt werden.",
+    "displaySettingsHeading": "Anzeige",
+    "colorsHeading": "Farben",
+    "precipitationColorMessage": "Niederschlagsfarbe",
+    "chart": {
+      "meanTemperature": "Temperatur (°C)",
+      "minimumTemperature": "Minimale Temperatur (°C)",
+      "maximumTemperature": "Maximale Temperatur (°C)",
+      "precipitation": "Niederschlag (mm)",
+      "diagram": "Klimadiagramm",
+      "monthlyNormals": "Monatliche Klimamittelwerte",
+      "koppenGeiger": "Köppen-Geiger",
+      "stats": "Klimastatistiken",
+      "temperatureCategory": "Temperatur",
+      "precipitationCategory": "Niederschlag",
+      "locationCategory": "Standort",
+      "northernHemisphere": "Nordhalbkugel",
+      "southernHemisphere": "Südhalbkugel"
+    },
+    "stats": {
+      "MAT": {
+        "label": "Jahresmitteltemperatur",
+        "unit": "°C",
+        "description": "Durchschnitt der zwölf Monatsmitteltemperaturen"
+      },
+      "MAP": {
+        "label": "Jahresniederschlag",
+        "unit": "mm",
+        "description": "Summe der zwölf monatlichen Niederschlagsmengen"
+      },
+      "tCold": {
+        "label": "Kältester Monat",
+        "unit": "°C",
+        "description": "Mitteltemperatur des kältesten Monats"
+      },
+      "tHot": {
+        "label": "Wärmster Monat",
+        "unit": "°C",
+        "description": "Mitteltemperatur des wärmsten Monats"
+      },
+      "tmon10": {
+        "label": "Monate über 10 °C",
+        "unit": "",
+        "description": "Anzahl der Monate mit Mitteltemperatur über 10 °C"
+      },
+      "pDry": {
+        "label": "Trockenster Monat",
+        "unit": "mm",
+        "description": "Niederschlag des trockensten Monats im Jahr"
+      },
+      "pSdry": {
+        "label": "Trockenster Sommermonat",
+        "unit": "mm",
+        "description": "Trockenster Monat des Sommerhalbjahrs (Apr–Sep)"
+      },
+      "pSwet": {
+        "label": "Feuchtester Sommermonat",
+        "unit": "mm",
+        "description": "Feuchtester Monat des Sommerhalbjahrs (Apr–Sep)"
+      },
+      "pWdry": {
+        "label": "Trockenster Wintermonat",
+        "unit": "mm",
+        "description": "Trockenster Monat des Winterhalbjahrs (Okt–Mär)"
+      },
+      "pWwet": {
+        "label": "Feuchtester Wintermonat",
+        "unit": "mm",
+        "description": "Feuchtester Monat des Winterhalbjahrs (Okt–Mär)"
+      },
+      "pSummerShare": {
+        "label": "Niederschlagsanteil Sommer",
+        "unit": "%",
+        "description": "Anteil des Sommerhalbjahrs am Jahresniederschlag"
+      },
+      "northern": {
+        "label": "Hemisphäre",
+        "unit": "",
+        "description": "Nord- oder Südhalbkugel, steuert die Sommermonate"
+      }
+    }
+  },
+  "trade": {
+    "title": "Weltkarte des Handels",
+    "searchPlaceholder": "Land suchen ...",
+    "loading": "Handelsdaten werden geladen…",
+    "loadingDetail": "Bilaterale Handelsströme aus UN Comtrade werden aggregiert…",
+    "error": "Handelsdaten konnten nicht geladen werden",
+    "errorHint": "COMTRADE_API_KEY in .env.local setzen, um Live-Daten zu laden.",
+    "exports": "Exporte",
+    "imports": "Importe",
+    "world": "Welt",
+    "tradeFlow": "Handelsstrom",
+    "country": "Land",
+    "inbound": "Ein",
+    "outbound": "Aus",
+    "exportsTo": "Wichtigste Exportziele",
+    "importsFrom": "Wichtigste Importherkünfte",
+    "balance": "Bilanz",
+    "backToWorld": "Zurück zur Weltkarte",
+    "yearLabel": "Jahr",
+    "selectYear": "Jahr auswählen",
+    "demoNotice": "Beispielhafte Demo-Daten werden angezeigt. COMTRADE_API_KEY in .env.local setzen, um Live-Handelsströme zu laden."
+  },
+  "ruhrAtlas": {
+    "title": "Ruhrgebiets-Atlas",
+    "subtitle": "Wohlstand und Ansehen der 53 Ruhrgebietskommunen im Vergleich – 1930er bis 2020er (Einschätzung).",
+    "decade": "Jahrzehnt",
+    "allDecades": "Alle Dekaden",
+    "single": "Einzelansicht",
+    "compare": "Vergleich",
+    "focus": "Fokus",
+    "prev": "Vorheriges Jahrzehnt",
+    "next": "Nächstes Jahrzehnt",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "reset": "Ansicht zurücksetzen",
+    "legend": "Legende",
+    "status": "Status (Wohlstand/Ansehen)",
+    "statusNote": "Einschätzung im Reviervergleich, kein Wirtschaftsboom.",
+    "symbols": "Symbole",
+    "selectedCity": "Ausgewählte Stadt",
+    "noCity": "Stadt auf der Karte auswählen, um Verlauf und Einordnung zu sehen.",
+    "trajectory": "Verlauf (Status)",
+    "decadeTexts": "Einordnung pro Jahrzehnt",
+    "risers": "Größte Aufsteiger (1930er→2020er)",
+    "fallers": "Größte Absteiger (1930er→2020er)",
+    "uncertain": "unsicher / grobe Einordnung",
+    "estimate": "Einschätzung",
+    "sources": "Quellen & Datenhinweise",
+    "sourceGeo": "Gemeindegrenzen: BKG, Verwaltungsgebiete 1:250 000 (VG250), Stand 01.01., dl-de/by-2-0 (www.govdata.de/dl-de/by-2-0).",
+    "sourceWater": "Gewässer: © OpenStreetMap-Mitwirkende, ODbL 1.0 (openstreetmap.org/copyright), abgeleitete Geometrien (Rhein, Ruhr, Emscher, Lippe, Rhein-Herne-Kanal).",
+    "sourceHistory": "Historische Einordnung (Auswahl): Regionalverband Ruhr (RVR, rvr.ruhr); Route der Industriekultur / LWL Industriekultur; Stadt-/Kreisprofile; Landesbetrieb IT.NRW (Kontext). Statuswerte sind redaktionelle Einschätzungen, keine amtlichen Indizes.",
+    "compareHint": "Bis zu 4 Jahrzehnte auswählen.",
+    "show": "Anzeigen",
+    "of": "von",
+    "rank": "Rang",
+    "city": "Stadt",
+    "change": "Veränderung"
+  }
+}

@@ -3,7 +3,7 @@
     "title": "Collection of Geography Maps",
     "climateDiagrams": "Climate Diagram Generator",
     "trade": "Global Trade Map",
-    "ruhrAtlas": "Ruhr Area Atlas (1930s–2020s)",
+    "ruhrAtlas": "Ruhr Area Atlas: Changing city status",
     "backToOverview": "Back to overview"
   },
   "shared": {
@@ -125,8 +125,8 @@
     "demoNotice": "Showing demo data (API rate limit reached or missing COMTRADE_API_KEY). Live responses are cached locally."
   },
   "ruhrAtlas": {
-    "title": "Ruhr Area Atlas",
-    "subtitle": "Prosperity and reputation of the 53 Ruhr municipalities in comparison – 1930s to 2020s (assessment).",
+    "title": "Ruhr Area Atlas: Changing City Status",
+    "subtitle": "How prosperity, reputation, and economic importance changed across the 53 Ruhr municipalities from the 1930s to today.",
     "decade": "Decade",
     "allDecades": "All decades",
     "single": "Single view",

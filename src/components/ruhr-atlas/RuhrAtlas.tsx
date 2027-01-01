@@ -65,11 +65,17 @@ export default function RuhrAtlas({ lang, t }: { lang: "de" | "en"; t: Dict }) {
   const [basemap, setBasemap] = useState<BasemapId>(DEFAULT_BASEMAP_ID);
 
   const selected = useMemo(() => RUHR_CITIES.find((c) => c.id === selectedId) ?? null, [selectedId]);
+  const isCitySelected = selectedId !== null;
 
   const handleSelectCity = useCallback((id: string, name?: string) => {
+    if (selectedId === id) {
+      setSelectedId(null);
+      setSelectedFallbackName(null);
+      return;
+    }
     setSelectedId(id);
     setSelectedFallbackName(name ?? null);
-  }, []);
+  }, [selectedId]);
 
   const handleFocusDecade = useCallback((d: Decade) => {
     setDecade(d);
@@ -170,8 +176,8 @@ export default function RuhrAtlas({ lang, t }: { lang: "de" | "en"; t: Dict }) {
         )}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(320px,1fr)]">
-        <div className="space-y-4">
+      <div className="ruhr-atlas-layout grid gap-4" data-open={isCitySelected}>
+        <div className="mx-auto min-w-0 w-full max-w-[900px] space-y-4">
           {mode === "all" ? (
             <div className="grid gap-3 md:grid-cols-2">
               {RUHR_DECADES.map((d) => (
@@ -254,7 +260,12 @@ export default function RuhrAtlas({ lang, t }: { lang: "de" | "en"; t: Dict }) {
           </Card>
         </div>
 
-        <div className="space-y-4">
+        <div
+          className="ruhr-atlas-details min-w-0 space-y-4 overflow-hidden"
+          data-open={isCitySelected}
+          aria-hidden={!isCitySelected}
+          inert={!isCitySelected}
+        >
           <Card className="ring-foreground/5">
             <CardHeader>
               <CardTitle className="text-base">
@@ -285,7 +296,16 @@ export default function RuhrAtlas({ lang, t }: { lang: "de" | "en"; t: Dict }) {
                           <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
                           <XAxis dataKey="decade" tick={{ fontSize: 11 }} interval={0} angle={-25} textAnchor="end" height={45} />
                           <YAxis domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 11 }} />
-                          <Tooltip formatter={(value) => [`${value} / 5`, t.status]} labelFormatter={(l) => String(l)} />
+                          <Tooltip
+                            formatter={(value) => [`${value} / 5`, t.status]}
+                            labelFormatter={(l) => String(l)}
+                            contentStyle={{
+                              borderRadius: 10,
+                              border: "1px solid oklch(0.922 0 0)",
+                              boxShadow: "0 8px 24px rgba(15,23,42,0.12)",
+                              backgroundColor: "oklch(1 0 0 / 96%)",
+                            }}
+                          />
                           <Line type="monotone" dataKey="status" stroke="#1f5f99" strokeWidth={2.5} dot={{ r: 3, fill: "#1f5f99" }} activeDot={{ r: 5 }} />
                         </LineChart>
                       </ResponsiveContainer>
@@ -305,7 +325,11 @@ export default function RuhrAtlas({ lang, t }: { lang: "de" | "en"; t: Dict }) {
                             type="button"
                             key={e.decade}
                             onClick={() => setDecade(e.decade)}
-                            className={`w-full rounded-md px-2.5 py-2 text-left transition-colors ${active ? "bg-primary/8 ring-1 ring-primary/30" : "bg-muted/25 hover:bg-muted/45"}`}
+                            className={`w-full rounded-md border-l-2 px-2.5 py-2 text-left transition-colors ${
+                              active
+                                ? "border-l-primary bg-primary/8 ring-1 ring-inset ring-primary/30"
+                                : "border-l-transparent bg-muted/25 hover:bg-muted/45"
+                            }`}
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-xs font-semibold">{e.decade}er</span>

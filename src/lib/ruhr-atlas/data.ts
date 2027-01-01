@@ -3147,53 +3147,61 @@ export const RUHR_CITIES: CityProfile[] = [
         "statusLabel": "Einschätzung (Wohlstand/Ansehen im Vergleich)",
         "uncertain": false,
         "symbols": [
+          "machines",
           "trade"
         ],
-        "text": "Industrieller Wandel führt zu Stellenabbau und Unsicherheit."
+        "text": "Der Bergbau verliert an Bedeutung, während Metallverarbeitung, Maschinenbau und Zulieferbetriebe wichtige Arbeitgeber bleiben."
       },
       {
         "decade": 1990,
-        "status": 2,
+        "status": 3,
         "statusLabel": "Einschätzung (Wohlstand/Ansehen im Vergleich)",
         "uncertain": false,
         "symbols": [
+          "machines",
           "trade"
         ],
-        "text": "Die Gemeinde passt sich langsam an neue Gewerbestrukturen an."
+        "text": "Der Wandel weg von der Kohle trifft Ennepetal weniger einseitig: Ein vielfältiger industrieller Mittelstand bleibt prägend."
       },
       {
         "decade": 2000,
-        "status": 2,
+        "status": 3,
         "statusLabel": "Einschätzung (Wohlstand/Ansehen im Vergleich)",
         "uncertain": false,
         "symbols": [
+          "machines",
           "trade"
         ],
-        "text": "Wohnfunktion und kleinere Betriebe dominieren das Bild."
+        "text": "Metall-, Maschinenbau- und Automobilzulieferbetriebe geben dem Standort weiterhin wirtschaftliches Gewicht."
       },
       {
         "decade": 2010,
-        "status": 2,
+        "status": 3,
         "statusLabel": "Einschätzung (Wohlstand/Ansehen im Vergleich)",
         "uncertain": false,
         "symbols": [
+          "machines",
           "trade"
         ],
-        "text": "Stabilisierung auf niedrig bis mittlerem Niveau."
+        "text": "Ein breiter Branchenmix aus traditionsreicher Industrie und Dienstleistungen trägt Ennepetals Bedeutung über die Wohnfunktion hinaus."
       },
       {
         "decade": 2020,
-        "status": 2,
+        "status": 3,
         "statusLabel": "Einschätzung (Wohlstand/Ansehen im Vergleich)",
         "uncertain": true,
         "symbols": [
+          "machines",
           "trade"
         ],
-        "text": "Der Ort ist wirtschaftlich kleinräumig geprägt und im Reviervergleich unauffällig."
+        "text": "Große Arbeitgeber wie ALANOD, ABC, Bilstein, Bharat Forge, dormakaba, Ferdinand Bilstein und Siegfried Jacob Metallwerke stehen für einen breiten Industrie- und Zuliefermix. Status 3 bleibt eine redaktionelle Revier-Einordnung, kein amtlicher Wirtschaftsindex."
       }
     ],
     "sources": [
       "Regionalverband Ruhr (RVR), Ruhrgebiet / Mitgliedskörperschaften (rvr.ruhr), abgerufen 2026.",
+      "Ennepe-Ruhr-Kreis, Stadtporträt Ennepetal: traditionsreiche Unternehmen und vielfältiger Branchenmix (enkreis.de), abgerufen 2027.",
+      "IT.NRW, Kommunalprofil Ennepetal (statistik.nrw/sites/default/files/municipalprofiles/l05954008.pdf).",
+      "Wikipedia, Ennepetal, Abschnitt Unternehmen (u. a. Unternehmenssitze und Jahresumsatzangaben mit Verweisen auf Bundesanzeiger), abgerufen 2027.",
       "BKG, Verwaltungsgebiete 1:250 000 (VG250), Stand 01.01., dl-de/by-2-0.",
       "OpenStreetMap contributors, Gewässerdaten (Rhein, Ruhr, Emscher, Lippe, Rhein-Herne-Kanal), ODbL 1.0.",
       "Route der Industriekultur / LWL Industriekultur: Standorte und Zeitepochen des Ruhrbergbaus und der Montanindustrie (Einordnung).",
@@ -3877,33 +3885,33 @@ export const RUHR_CITIES: CityProfile[] = [
       },
       {
         "decade": 2000,
-        "status": 2,
+        "status": 3,
         "statusLabel": "Einschätzung (Wohlstand/Ansehen im Vergleich)",
         "uncertain": false,
         "symbols": [
           "trade"
         ],
-        "text": "Wohnfunktion und kleinere Betriebe dominieren das Bild."
+        "text": "Wohnfunktion und kleinere Gewerbe- und Dienstleistungsbetriebe stabilisieren das lokale Wirtschaftsbild."
       },
       {
         "decade": 2010,
-        "status": 2,
+        "status": 3,
         "statusLabel": "Einschätzung (Wohlstand/Ansehen im Vergleich)",
         "uncertain": false,
         "symbols": [
           "trade"
         ],
-        "text": "Stabilisierung auf niedrig bis mittlerem Niveau."
+        "text": "Stabilisierung auf einem mittleren Niveau, getragen von kleinem Gewerbe und Wohnqualität."
       },
       {
         "decade": 2020,
-        "status": 2,
+        "status": 3,
         "statusLabel": "Einschätzung (Wohlstand/Ansehen im Vergleich)",
-        "uncertain": true,
+        "uncertain": false,
         "symbols": [
           "trade"
         ],
-        "text": "Der Ort ist wirtschaftlich kleinräumig geprägt und im Reviervergleich unauffällig."
+        "text": "Wetter profitiert von Gewerbe, Wohnlage und guten Verbindungen; die wirtschaftliche Einordnung ist im Reviervergleich eher stabil als unauffällig."
       }
     ],
     "sources": [
@@ -4385,7 +4393,7 @@ export const RUHR_CITIES: CityProfile[] = [
     ]
   },
   {
-    "id": "05562016",
+    "id": "05562014",
     "name": "Gladbeck",
     "kind": "mining",
     "entries": [
@@ -4501,7 +4509,7 @@ export const RUHR_CITIES: CityProfile[] = [
     ]
   },
   {
-    "id": "05562020",
+    "id": "05562016",
     "name": "Haltern am See",
     "kind": "rural-tourism",
     "entries": [
@@ -4615,7 +4623,7 @@ export const RUHR_CITIES: CityProfile[] = [
     ]
   },
   {
-    "id": "05562024",
+    "id": "05562020",
     "name": "Herten",
     "kind": "mining",
     "entries": [
@@ -4731,7 +4739,7 @@ export const RUHR_CITIES: CityProfile[] = [
     ]
   },
   {
-    "id": "05562028",
+    "id": "05562024",
     "name": "Marl",
     "kind": "chemistry",
     "entries": [
@@ -4848,7 +4856,7 @@ export const RUHR_CITIES: CityProfile[] = [
     ]
   },
   {
-    "id": "05562032",
+    "id": "05562028",
     "name": "Oer-Erkenschwick",
     "kind": "mining-small",
     "entries": [
@@ -4964,7 +4972,7 @@ export const RUHR_CITIES: CityProfile[] = [
     ]
   },
   {
-    "id": "05562036",
+    "id": "05562032",
     "name": "Recklinghausen",
     "kind": "mining-center",
     "entries": [
@@ -5080,7 +5088,7 @@ export const RUHR_CITIES: CityProfile[] = [
     ]
   },
   {
-    "id": "05562040",
+    "id": "05562036",
     "name": "Waltrop",
     "kind": "small-center",
     "entries": [

@@ -120,7 +120,7 @@ export default function RuhrAtlasMap({
   const mapRef = useRef<MapRef | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [hover, setHover] = useState<HoverState | null>(null);
-  const [zoom, setZoom] = useState(compact ? 7.6 : 8.5);
+  const [, setZoom] = useState(compact ? 7.6 : 8.5);
   const [isLoaded, setIsLoaded] = useState(false);
 
   const activeBasemap = BASEMAPS_BY_ID[basemap] ?? BASEMAPS_BY_ID[DEFAULT_BASEMAP_ID];
@@ -185,28 +185,9 @@ export default function RuhrAtlasMap({
       }>;
   }, [municipalities, byId, decade, selectedId]);
 
-  // Show non-overlapping symbol pills based on current zoom level so the map stays legible
-  const visibleMarkers = useMemo(() => {
-    if (compact) {
-      return centroids.filter((c) => c.id === selectedId);
-    }
-    const minDistDeg = zoom >= 10.6 ? 0.035 : zoom >= 9.6 ? 0.075 : 0.135;
-    const sorted = [...centroids].sort((a, b) => b.priority - a.priority);
-    const chosen: typeof centroids = [];
-    for (const c of sorted) {
-      if (
-        c.id === selectedId ||
-        chosen.every((k) => {
-          const dx = (k.lon - c.lon) * 0.62;
-          const dy = k.lat - c.lat;
-          return Math.hypot(dx, dy) >= minDistDeg;
-        })
-      ) {
-        chosen.push(c);
-      }
-    }
-    return chosen;
-  }, [centroids, compact, selectedId, zoom]);
+  // Keep every city symbol on the map. At crowded levels, this is preferable to
+  // hiding the economic/cultural information entirely.
+  const visibleMarkers = centroids;
 
   const latestDataRef = useRef({ enrichedMunicipalities, selectedId, hoverId: hover?.id ?? '' });
   latestDataRef.current = { enrichedMunicipalities, selectedId, hoverId: hover?.id ?? '' };
@@ -355,7 +336,12 @@ export default function RuhrAtlasMap({
       },
     ];
 
-    if (activeBasemap.overlayTiles && activeBasemap.overlayTiles.length > 0) {
+    const shouldUseReferenceTiles =
+      activeBasemap.overlayTiles &&
+      activeBasemap.overlayTiles.length > 0 &&
+      activeBasemap.id !== 'esri-light-gray';
+
+    if (shouldUseReferenceTiles) {
       sources['basemap-overlay'] = {
         type: 'raster',
         tiles: activeBasemap.overlayTiles,
@@ -458,7 +444,7 @@ export default function RuhrAtlasMap({
   return (
     <div
       ref={containerRef}
-      className={`relative overflow-hidden rounded-lg border border-border/70 bg-muted/40 ${
+      className={`ruhr-atlas-map relative overflow-hidden rounded-lg border border-border/70 bg-muted/40 ${
         compact ? 'h-[260px] sm:h-[290px]' : 'h-[480px] sm:h-[580px]'
       }`}
     >
@@ -484,7 +470,7 @@ export default function RuhrAtlasMap({
 
         {visibleMarkers.map((m) => {
           const isSelected = m.id === selectedId;
-          const syms = m.entry.symbols.slice(0, compact ? 1 : 2);
+          const syms = m.entry.symbols;
           return (
             <Marker
               key={m.id}
@@ -507,6 +493,11 @@ export default function RuhrAtlasMap({
                     : 'bg-white/85 text-slate-800 ring-1 ring-slate-900/15 hover:bg-white'
                 }`}
               >
+                {activeBasemap.id === 'esri-light-gray' && (
+                  <span className="max-w-16 truncate text-[9px] font-semibold tracking-normal">
+                    {m.name}
+                  </span>
+                )}
                 {syms.map((sym, idx) => (
                   <AtlasSymbol
                     key={`${m.id}-${sym}-${idx}`}

@@ -16,6 +16,7 @@ import {
   type Decade,
   type Status,
 } from '@/lib/ruhr-atlas/data';
+import { AtlasSymbol } from './AtlasSymbols';
 
 type Props = {
   municipalities: FeatureCollection<Geometry, { id: string; name: string }>;
@@ -41,6 +42,42 @@ function lonToWorldX(lon: number): number {
 function latToWorldY(lat: number): number {
   const rad = (lat * Math.PI) / 180;
   return ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * WORLD_SIZE;
+}
+
+function planarCentroid(geometry: Geometry): [number, number] | null {
+  const rings =
+    geometry.type === 'Polygon'
+      ? [geometry.coordinates[0]]
+      : geometry.type === 'MultiPolygon'
+        ? geometry.coordinates.map((polygon) => polygon[0])
+        : [];
+  if (!rings.length) return null;
+
+  let bestRing = rings[0];
+  let bestArea = -1;
+  for (const ring of rings) {
+    let area = 0;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      area += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
+    }
+    const absoluteArea = Math.abs(area);
+    if (absoluteArea > bestArea) {
+      bestArea = absoluteArea;
+      bestRing = ring;
+    }
+  }
+
+  let areaSum = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0, j = bestRing.length - 1; i < bestRing.length; j = i++) {
+    const f = bestRing[j][0] * bestRing[i][1] - bestRing[i][0] * bestRing[j][1];
+    areaSum += f;
+    cx += (bestRing[j][0] + bestRing[i][0]) * f;
+    cy += (bestRing[j][1] + bestRing[i][1]) * f;
+  }
+  if (Math.abs(areaSum) < 1e-12) return null;
+  return [cx / (3 * areaSum), cy / (3 * areaSum)];
 }
 
 const VIEW_MIN_LON = 6.2;
@@ -155,6 +192,18 @@ export default function RuhrAtlasTilePreview({
   const [hovered, setHovered] = useState<{ id: string; name: string } | null>(null);
   const activeBasemap = BASEMAPS_BY_ID[basemap] ?? BASEMAPS_BY_ID[DEFAULT_BASEMAP_ID];
   const byId = useMemo(() => new Map(cities.map((c) => [c.id, c])), [cities]);
+  const markerData = useMemo(() => {
+    return municipalities.features.flatMap((feature) => {
+      const id = String(feature.properties?.id ?? '');
+      const city = byId.get(id);
+      const point = planarCentroid(feature.geometry);
+      if (!city || !point) return [];
+      const entry = getEntry(city, decade);
+      const left = ((lonToWorldX(point[0]) - X0) / VIEW_W) * 100;
+      const top = ((latToWorldY(point[1]) - Y0) / VIEW_H) * 100;
+      return [{ id, name: city.name, entry, left, top }];
+    });
+  }, [municipalities, byId, decade]);
 
   const muniPaths = useMemo(() => getCompiledMunicipalities(municipalities), [municipalities]);
   const waterPaths = useMemo(() => getCompiledWaterways(waterways), [waterways]);
@@ -308,6 +357,7 @@ export default function RuhrAtlasTilePreview({
 
       {/* Reference labels on top of choropleth for Esri Gray & Satellite */}
       {overlayTemplate &&
+        activeBasemap.id !== 'esri-light-gray' &&
         PRECOMPUTED_TILES.map((t) => (
           <img
             key={`ov-${overlayTemplate}-${t.x}-${t.y}`}
@@ -324,6 +374,38 @@ export default function RuhrAtlasTilePreview({
             }}
           />
         ))}
+
+      {/* All city symbols stay visible in decade previews. */}
+      <div className="pointer-events-none absolute inset-0 z-[2]">
+        {markerData.map((marker) => (
+          <button
+            key={marker.id}
+            type="button"
+            tabIndex={-1}
+            aria-hidden="true"
+            className={`pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-0.5 rounded-full px-1 py-0.5 text-slate-800 shadow-sm ring-1 ring-slate-900/15 backdrop-blur-sm ${
+              marker.id === selectedId ? 'bg-slate-900/90 text-white ring-2 ring-white/90' : 'bg-white/85'
+            }`}
+            style={{ left: `${marker.left}%`, top: `${marker.top}%` }}
+            onClick={(event) => {
+              event.stopPropagation();
+              onSelect(marker.id, marker.name);
+            }}
+          >
+            {activeBasemap.id === 'esri-light-gray' && (
+              <span className="max-w-12 truncate text-[7px] font-semibold tracking-normal">{marker.name}</span>
+            )}
+            {marker.entry.symbols.map((symbol, index) => (
+              <AtlasSymbol
+                key={`${marker.id}-${symbol}-${index}`}
+                symbol={symbol}
+                size={8}
+                color={marker.id === selectedId ? '#ffffff' : '#1e293b'}
+              />
+            ))}
+          </button>
+        ))}
+      </div>
 
       {/* Top-left decade badge */}
       <div className="pointer-events-none absolute left-2 top-2 rounded-md bg-background/95 px-2 py-0.5 text-[11px] font-semibold tabular-nums shadow-sm ring-1 ring-border/60">

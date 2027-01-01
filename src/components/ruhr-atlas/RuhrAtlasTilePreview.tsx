@@ -9,8 +9,10 @@ import {
   resolveTileUrl,
   type BasemapId,
 } from '@/lib/maps/basemaps';
+import { RUHR_SYMBOL_LOCATIONS } from '@/lib/ruhr-atlas/symbol-locations';
 import {
   STATUS_COLORS,
+  SYMBOL_LABELS,
   getEntry,
   type CityProfile,
   type Decade,
@@ -201,7 +203,31 @@ export default function RuhrAtlasTilePreview({
       const entry = getEntry(city, decade);
       const left = ((lonToWorldX(point[0]) - X0) / VIEW_W) * 100;
       const top = ((latToWorldY(point[1]) - Y0) / VIEW_H) * 100;
-      return [{ id, name: city.name, entry, left, top }];
+      const locatedSymbols = entry.symbols.flatMap((symbol) => {
+        const location = RUHR_SYMBOL_LOCATIONS[id]?.[symbol];
+        if (!location) return [];
+        return [
+          {
+            symbol,
+            place: location.place,
+            left: ((lonToWorldX(location.longitude) - X0) / VIEW_W) * 100,
+            top: ((latToWorldY(location.latitude) - Y0) / VIEW_H) * 100,
+          },
+        ];
+      });
+      return [
+        {
+          id,
+          name: city.name,
+          entry,
+          left,
+          top,
+          locatedSymbols,
+          citySymbols: entry.symbols.filter(
+            (symbol) => !RUHR_SYMBOL_LOCATIONS[id]?.[symbol],
+          ),
+        },
+      ];
     });
   }, [municipalities, byId, decade]);
 
@@ -377,34 +403,86 @@ export default function RuhrAtlasTilePreview({
 
       {/* All city symbols stay visible in decade previews. */}
       <div className="pointer-events-none absolute inset-0 z-[2]">
-        {markerData.map((marker) => (
-          <button
-            key={marker.id}
-            type="button"
-            tabIndex={-1}
-            aria-hidden="true"
-            className={`pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-0.5 rounded-full px-1 py-0.5 text-slate-800 shadow-sm ring-1 ring-slate-900/15 backdrop-blur-sm ${
-              marker.id === selectedId ? 'bg-slate-900/90 text-white ring-2 ring-white/90' : 'bg-white/85'
-            }`}
-            style={{ left: `${marker.left}%`, top: `${marker.top}%` }}
-            onClick={(event) => {
-              event.stopPropagation();
-              onSelect(marker.id, marker.name);
-            }}
-          >
-            {activeBasemap.id === 'esri-light-gray' && (
-              <span className="max-w-12 truncate text-[7px] font-semibold tracking-normal">{marker.name}</span>
-            )}
-            {marker.entry.symbols.map((symbol, index) => (
+        {markerData.map((marker) => {
+          if (activeBasemap.id !== 'esri-light-gray') return null;
+          return (
+            <button
+              key={marker.id}
+              type="button"
+              tabIndex={-1}
+              aria-hidden="true"
+              className={`pointer-events-auto absolute flex items-center rounded-full px-1 py-0.5 text-[7px] font-semibold tracking-normal text-slate-800 shadow-sm ring-1 ring-slate-900/15 backdrop-blur-sm ${
+                marker.id === selectedId ? 'bg-slate-900/90 text-white ring-2 ring-white/90' : 'bg-white/85'
+              }`}
+              style={{
+                left: `${marker.left}%`,
+                top: `${marker.top}%`,
+                transform: 'translate(-50%, calc(-100% - 3px))',
+              }}
+              onClick={(event) => {
+                event.stopPropagation();
+                onSelect(marker.id, marker.name);
+              }}
+            >
+              <span className="max-w-12 truncate">{marker.name}</span>
+            </button>
+          );
+        })}
+        {markerData.flatMap((marker) =>
+          marker.citySymbols.length === 0
+            ? []
+            : [
+                <button
+                  key={`${marker.id}-city-symbols`}
+                  type="button"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  title={`${marker.name}: ${marker.citySymbols.map((symbol) => SYMBOL_LABELS[symbol][lang]).join(', ')} (Stadtgebiet, kein Einzelstandort hinterlegt)`}
+                  className={`pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-0.5 rounded-full px-1 py-0.5 shadow-sm ring-1 ring-slate-900/20 ${
+                    marker.id === selectedId ? 'bg-slate-900/90 text-white ring-2 ring-white/90' : 'bg-white/90 text-slate-800'
+                  }`}
+                  style={{ left: `${marker.left}%`, top: `${marker.top}%` }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onSelect(marker.id, marker.name);
+                  }}
+                >
+                  {marker.citySymbols.map((symbol) => (
+                    <AtlasSymbol
+                      key={`${marker.id}-${symbol}`}
+                      symbol={symbol}
+                      size={8}
+                      color={marker.id === selectedId ? '#ffffff' : '#1e293b'}
+                    />
+                  ))}
+                </button>,
+              ],
+        )}
+        {markerData.flatMap((marker) =>
+          marker.locatedSymbols.map(({ symbol, place, left, top }) => (
+            <button
+              key={`${marker.id}-${symbol}`}
+              type="button"
+              tabIndex={-1}
+              aria-hidden="true"
+              title={`${marker.name}: ${place}`}
+              className={`pointer-events-auto absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full shadow-sm ring-1 ring-slate-900/20 ${
+                marker.id === selectedId ? 'bg-slate-900/90 text-white ring-2 ring-white/90' : 'bg-white/90 text-slate-800'
+              }`}
+              style={{ left: `${left}%`, top: `${top}%` }}
+              onClick={(event) => {
+                event.stopPropagation();
+                onSelect(marker.id, marker.name);
+              }}
+            >
               <AtlasSymbol
-                key={`${marker.id}-${symbol}-${index}`}
                 symbol={symbol}
-                size={8}
+                size={11}
                 color={marker.id === selectedId ? '#ffffff' : '#1e293b'}
               />
-            ))}
-          </button>
-        ))}
+            </button>
+          )),
+        )}
       </div>
 
       {/* Top-left decade badge */}

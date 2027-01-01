@@ -28,6 +28,7 @@ import {
   type Decade,
   type Status,
 } from '@/lib/ruhr-atlas/data';
+import { RUHR_SYMBOL_LOCATIONS } from '@/lib/ruhr-atlas/symbol-locations';
 import { AtlasSymbol } from './AtlasSymbols';
 
 setMapLibreWorkerSync(setWorkerUrl);
@@ -188,6 +189,36 @@ export default function RuhrAtlasMap({
   // Keep every city symbol on the map. At crowded levels, this is preferable to
   // hiding the economic/cultural information entirely.
   const visibleMarkers = centroids;
+  const symbolMarkers = useMemo(
+    () => visibleMarkers.flatMap((city) => {
+      const locatedSymbols = city.entry.symbols.flatMap((symbol) => {
+        const location = RUHR_SYMBOL_LOCATIONS[city.id]?.[symbol];
+        return location ? [{ symbol, ...location }] : [];
+      });
+      const citySymbols = city.entry.symbols.filter(
+        (symbol) => !RUHR_SYMBOL_LOCATIONS[city.id]?.[symbol],
+      );
+      return [
+        ...(citySymbols.length > 0
+          ? [{
+              city,
+              symbols: citySymbols,
+              longitude: city.lon,
+              latitude: city.lat,
+              place: 'Stadtgebiet (kein Einzelstandort hinterlegt)',
+            }]
+          : []),
+        ...locatedSymbols.map((location) => ({
+          city,
+          symbols: [location.symbol],
+          longitude: location.longitude,
+          latitude: location.latitude,
+          place: location.place,
+        })),
+      ];
+    }),
+    [visibleMarkers],
+  );
 
   const latestDataRef = useRef({ enrichedMunicipalities, selectedId, hoverId: hover?.id ?? '' });
   latestDataRef.current = { enrichedMunicipalities, selectedId, hoverId: hover?.id ?? '' };
@@ -470,14 +501,14 @@ export default function RuhrAtlasMap({
 
         {visibleMarkers.map((m) => {
           const isSelected = m.id === selectedId;
-          const syms = m.entry.symbols;
+          if (m.delta === 0 && activeBasemap.id !== 'esri-light-gray') return null;
           return (
             <Marker
               key={m.id}
               longitude={m.lon}
               latitude={m.lat}
-              anchor="top"
-              offset={[0, 10]}
+              anchor="bottom"
+              offset={[0, -14]}
               style={{ zIndex: isSelected ? 20 : 10 }}
             >
               <button
@@ -498,14 +529,6 @@ export default function RuhrAtlasMap({
                     {m.name}
                   </span>
                 )}
-                {syms.map((sym, idx) => (
-                  <AtlasSymbol
-                    key={`${m.id}-${sym}-${idx}`}
-                    symbol={sym}
-                    size={compact ? 10 : 11}
-                    color={isSelected ? '#ffffff' : '#1e293b'}
-                  />
-                ))}
                 {m.delta > 0 && (
                   <ArrowUpRight
                     className={`size-2.5 shrink-0 ${isSelected ? 'text-emerald-300' : 'text-emerald-700'}`}
@@ -520,6 +543,42 @@ export default function RuhrAtlasMap({
                     aria-hidden="true"
                   />
                 )}
+              </button>
+            </Marker>
+          );
+        })}
+        {symbolMarkers.map(({ city, symbols, longitude, latitude, place }) => {
+          const isSelected = city.id === selectedId;
+          return (
+            <Marker
+              key={`${city.id}-${symbols.join('-')}`}
+              longitude={longitude}
+              latitude={latitude}
+              anchor="center"
+              style={{ zIndex: isSelected ? 21 : 11 }}
+            >
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onSelect(city.id, city.name);
+                }}
+                title={`${city.name}: ${symbols.map((symbol) => SYMBOL_LABELS[symbol][lang]).join(', ')} — ${place}`}
+                aria-label={`${city.name}: ${symbols.map((symbol) => SYMBOL_LABELS[symbol][lang]).join(', ')} bei ${place}`}
+                className={`flex min-h-6 cursor-pointer items-center justify-center gap-0.5 rounded-full px-1.5 py-1 shadow-sm backdrop-blur-sm transition-[transform,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-95 ${
+                  isSelected
+                    ? 'bg-slate-900/90 text-white ring-2 ring-white/90'
+                    : 'bg-white/90 text-slate-800 ring-1 ring-slate-900/20 hover:bg-white'
+                }`}
+              >
+                {symbols.map((symbol) => (
+                  <AtlasSymbol
+                    key={`${city.id}-${symbol}`}
+                    symbol={symbol}
+                    size={compact ? 10 : 13}
+                    color={isSelected ? '#ffffff' : '#1e293b'}
+                  />
+                ))}
               </button>
             </Marker>
           );
